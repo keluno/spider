@@ -1,0 +1,41 @@
+while true:
+	while forward-facing hcsr04 not tripped:
+        run motion algorithm:
+            save joystick x
+            save joystick y
+            run one-step motion algorithm based on x and y
+	run scanning function:
+		create size 24 list
+		for (run 0<=i<=11 times):
+			save hcsr04 output 1 to position 0+i
+			save hcsr04 output 2 to position 13+i
+			rotate 15 degrees
+		find set of 3 adjacent values with highest average, sorted by center index (favored lowest)
+		run rotate function:
+            rotate to index * 15 degrees
+		
+		
+helper functions needed:
+
+hcsr04 gather function:
+    send trig pulse to both hcsr04s
+    gather echo pulse from both
+    convert to distances
+    return forward, reverse
+
+hcsr04 scanning function:
+    create size 24 list
+		for (run 0<=i<=11 times):
+			save hcsr04 output 1 to position 0+i
+			save hcsr04 output 2 to position 13+i
+			rotate 15 degrees
+		find set of 3 adjacent values with highest average, sorted by center index (favored lowest)
+		run rotate function:
+            rotate to index * 15 degrees
+
+rotate_to function:
+    input degrees
+    gather initial heading
+    target = initial + degrees
+    while absolute_val(heading-target) > 5 degrees:
+        rotate min possible amount toward target
