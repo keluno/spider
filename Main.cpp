@@ -25,10 +25,17 @@ static const float  LIFT_ANKLE = 20.0f;    // degrees to raise the ankle
 static const float  HIP_SWING  = 25.0f;    // degrees of hip travel, forward (+) and back (-)
 static const useconds_t POLL_US = 1000;
 
-// Block until all 3 joints finish their current move
+// Block until all 3 legs finish their current move
 static void waitForLegs(SpiderLeg *leg1, SpiderLeg *leg2, SpiderLeg *leg3) {
-	while (!leg1->IsReady() && !leg2->IsReady() && !leg3->IsReady()) {
+	while (!leg1->IsReady() || !leg2->IsReady() || !leg3->IsReady()) {
 		usleep(POLL_US);
+	}
+}
+
+// Set the same speed on all 3 joints of a leg
+static void setLegSpeed(SpiderLeg *leg, int speed) {
+	for (int joint = 0; joint < SpiderLeg::JOINT_NUM; joint++) {
+		leg->SetSpeed((SpiderLeg::JOINT_ID)joint, speed);
 	}
 }
 
@@ -71,30 +78,28 @@ int main(int argc, char *argv[]){
 
 	cout << "\nProgram Starting...!" << endl; 
 
-	// Select the leg at run time. Table 1 lists each leg's motor IDs consecutively as hip, knee, ankle
-	// (leg 0 = right front, 1 = right middle, 2 = right back, 3 = left front, 4 = left middle, 5 = left back)
+	// Create necessary class objects
+	MMap *m_map = new MMap();
+	LEDControl *pio = new LEDControl(m_map);
+	SpiderLeg *front_left = new SpiderLeg(m_map, 0, 1, 2);
+	setLegSpeed(front_left, LEG_SPEED);
+	SpiderLeg *middle_left = new SpiderLeg(m_map, 3, 4, 5);
+	setLegSpeed(middle_left, LEG_SPEED);
+	SpiderLeg *back_left = new SpiderLeg(m_map, 6, 7, 8);
+	setLegSpeed(back_left, LEG_SPEED);
+	SpiderLeg *front_right = new SpiderLeg(m_map, 9, 10, 11);
+	setLegSpeed(front_right, LEG_SPEED);
+	SpiderLeg *middle_right = new SpiderLeg(m_map, 12, 13, 14);
+	setLegSpeed(middle_right, LEG_SPEED);
+	SpiderLeg *back_right = new SpiderLeg(m_map, 15, 16, 17);
+	setLegSpeed(back_right, LEG_SPEED);
+
 	int step_num = -1;
 	cout << "Enter step number (0-5): ";
 	if (!(cin >> step_num) || step_num < 0) {
 		cout << "Invalid leg number. Terminating..." << endl;
 		return 1;
 	}
-
-	// Create necessary class objects
-	MMap *m_map = new MMap();
-	LEDControl *pio = new LEDControl(m_map);
-	SpiderLeg *front_left = new SpiderLeg(m_map, 0, 1, 2);
-	front_left->SetSpeed((SpiderLeg::JOINT_ID)0, LEG_SPEED);
-	SpiderLeg *middle_left = new SpiderLeg(m_map, 3, 4, 5);
-	middle_left->SetSpeed((SpiderLeg::JOINT_ID)1, LEG_SPEED);
-	SpiderLeg *back_left = new SpiderLeg(m_map, 6, 7, 8);
-	back_left->SetSpeed((SpiderLeg::JOINT_ID)2, LEG_SPEED);
-	SpiderLeg *front_right = new SpiderLeg(m_map, 9, 10, 11);
-	front_right->SetSpeed((SpiderLeg::JOINT_ID)3, LEG_SPEED);
-	SpiderLeg *middle_right = new SpiderLeg(m_map, 12, 13, 14);
-	middle_right->SetSpeed((SpiderLeg::JOINT_ID)4, LEG_SPEED);
-	SpiderLeg *back_right = new SpiderLeg(m_map, 15, 16, 17);
-	back_right->SetSpeed((SpiderLeg::JOINT_ID)5, LEG_SPEED);
 
 	cout << "Hold the spider, then press KEY0 to start." << endl;
 	while (!pio->ReadButton(0)) {
