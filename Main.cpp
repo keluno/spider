@@ -24,7 +24,7 @@ static const float  LIFT_KNEE  = 35.0f;    // degrees to raise the knee
 static const float  LIFT_ANKLE = 20.0f;    // degrees to raise the ankle
 static const float  HIP_SWING  = 25.0f;    // degrees of hip travel, forward (+) and back (-)
 static const useconds_t POLL_US = 1000;
-static const useconds_t LEG_POWERUP_US = 500000;  // settle time after enabling each leg
+static const useconds_t LEG_POWERUP_US = 2000000;  // settle time after enabling each leg
 
 // Block until all 3 legs finish their current move
 static void waitForLegs(SpiderLeg *leg1, SpiderLeg *leg2, SpiderLeg *leg3) {
