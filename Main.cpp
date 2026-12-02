@@ -24,6 +24,7 @@ static const float  LIFT_KNEE  = 35.0f;    // degrees to raise the knee
 static const float  LIFT_ANKLE = 20.0f;    // degrees to raise the ankle
 static const float  HIP_SWING  = 25.0f;    // degrees of hip travel, forward (+) and back (-)
 static const useconds_t POLL_US = 1000;
+static const useconds_t LEG_POWERUP_US = 500000;  // settle time after enabling each leg
 
 // Block until all 3 legs finish their current move
 static void waitForLegs(SpiderLeg *leg1, SpiderLeg *leg2, SpiderLeg *leg3) {
@@ -37,6 +38,15 @@ static void setLegSpeed(SpiderLeg *leg, int speed) {
 	for (int joint = 0; joint < SpiderLeg::JOINT_NUM; joint++) {
 		leg->SetSpeed((SpiderLeg::JOINT_ID)joint, speed);
 	}
+}
+
+// Enable one leg, then pause so all 18 servos do not snap to center at the same instant
+static SpiderLeg *bringUpLeg(MMap *m_map, const char *name, int hipID) {
+	cout << "Enabling " << name << " leg (motors " << hipID << "-" << hipID + 2 << ")..." << endl;
+	SpiderLeg *leg = new SpiderLeg(m_map, hipID, hipID + 1, hipID + 2);
+	setLegSpeed(leg, LEG_SPEED);
+	usleep(LEG_POWERUP_US);
+	return leg;
 }
 
 int LegStep(SpiderLeg *leg1, SpiderLeg *leg2, SpiderLeg *leg3) {
@@ -81,18 +91,12 @@ int main(int argc, char *argv[]){
 	// Create necessary class objects
 	MMap *m_map = new MMap();
 	LEDControl *pio = new LEDControl(m_map);
-	SpiderLeg *front_left = new SpiderLeg(m_map, 0, 1, 2);
-	setLegSpeed(front_left, LEG_SPEED);
-	SpiderLeg *middle_left = new SpiderLeg(m_map, 3, 4, 5);
-	setLegSpeed(middle_left, LEG_SPEED);
-	SpiderLeg *back_left = new SpiderLeg(m_map, 6, 7, 8);
-	setLegSpeed(back_left, LEG_SPEED);
-	SpiderLeg *front_right = new SpiderLeg(m_map, 9, 10, 11);
-	setLegSpeed(front_right, LEG_SPEED);
-	SpiderLeg *middle_right = new SpiderLeg(m_map, 12, 13, 14);
-	setLegSpeed(middle_right, LEG_SPEED);
-	SpiderLeg *back_right = new SpiderLeg(m_map, 15, 16, 17);
-	setLegSpeed(back_right, LEG_SPEED);
+	SpiderLeg *front_left   = bringUpLeg(m_map, "front_left",   0);
+	SpiderLeg *middle_left  = bringUpLeg(m_map, "middle_left",  3);
+	SpiderLeg *back_left    = bringUpLeg(m_map, "back_left",    6);
+	SpiderLeg *front_right  = bringUpLeg(m_map, "front_right",  9);
+	SpiderLeg *middle_right = bringUpLeg(m_map, "middle_right", 12);
+	SpiderLeg *back_right   = bringUpLeg(m_map, "back_right",   15);
 
 	int step_num = -1;
 	cout << "Enter step number (0-5): ";
