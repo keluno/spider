@@ -20,7 +20,8 @@
 using namespace std;
 
 static const int    LEG_SPEED  = 60;       // abstract speed 0-100; not full power
-static const float  LIFT_KNEE  = 35.0f;    // degrees to raise the knee
+static const float  STANCE_KNEE = 15.0f;   // resting knee angle once all legs are enabled
+static const float  LIFT_KNEE  = 35.0f;    // knee angle with the foot lifted
 static const float  LIFT_ANKLE = 20.0f;    // degrees to raise the ankle
 static const float  HIP_SWING  = 25.0f;    // degrees of hip travel, forward (+) and back (-)
 static const useconds_t POLL_US = 1000;
@@ -66,10 +67,10 @@ int LegStep(SpiderLeg *leg1, SpiderLeg *leg2, SpiderLeg *leg3) {
 	leg3->MoveJoint(SpiderLeg::Hip, HIP_SWING);
 	waitForLegs(leg1, leg2, leg3);
 
-	// Lower the foot
-	leg1->MoveJoint(SpiderLeg::Knee, 0.0f);
-	leg2->MoveJoint(SpiderLeg::Knee, 0.0f);
-	leg3->MoveJoint(SpiderLeg::Knee, 0.0f);
+	// Lower the foot back to the stance height
+	leg1->MoveJoint(SpiderLeg::Knee, STANCE_KNEE);
+	leg2->MoveJoint(SpiderLeg::Knee, STANCE_KNEE);
+	leg3->MoveJoint(SpiderLeg::Knee, STANCE_KNEE);
 	leg1->MoveJoint(SpiderLeg::Ankle, 0.0f);
 	leg2->MoveJoint(SpiderLeg::Ankle, 0.0f);
 	leg3->MoveJoint(SpiderLeg::Ankle, 0.0f);
@@ -86,7 +87,11 @@ int LegStep(SpiderLeg *leg1, SpiderLeg *leg2, SpiderLeg *leg3) {
 
 int main(int argc, char *argv[]){
 
-	cout << "\nProgram Starting...!" << endl; 
+	cout << "\nProgram Starting...! (build " << __DATE__ << " " << __TIME__ << ")" << endl;
+
+	// Nothing has touched the hardware yet; no PWM register is written until Enter is pressed
+	cout << "Hold the spider off the table, then press Enter to enable the servos." << endl;
+	cin.ignore(10000, '\n');
 
 	// Create necessary class objects
 	MMap *m_map = new MMap();
@@ -97,6 +102,14 @@ int main(int argc, char *argv[]){
 	SpiderLeg *front_right  = bringUpLeg(m_map, "front_right",  9);
 	SpiderLeg *middle_right = bringUpLeg(m_map, "middle_right", 12);
 	SpiderLeg *back_right   = bringUpLeg(m_map, "back_right",   15);
+
+	// With every leg enabled, raise all six knees to the stance angle
+	SpiderLeg *legs[] = { front_left, middle_left, back_left, front_right, middle_right, back_right };
+	for (int i = 0; i < 6; i++) {
+		legs[i]->MoveJoint(SpiderLeg::Knee, STANCE_KNEE);
+	}
+	waitForLegs(front_left, middle_left, back_left);
+	waitForLegs(front_right, middle_right, back_right);
 
 	int step_num = -1;
 	cout << "Enter step number (0-5): ";
