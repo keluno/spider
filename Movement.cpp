@@ -9,7 +9,6 @@
  */
 
 #include <math.h>
-#include <cmath> 
 #include "Movement.h"
 #include "SpiderUtils.h"
 
@@ -60,7 +59,7 @@ void Movement::WaitUntilReady(void) {
 
 void Movement::Stand(void) {
 	for (int i = 0; i < LEG_NUM; i++) {
-		m_legs[i]->MoveJoint(SpiderLeg::Hip, 30.0 * (i % 3) - 30.0);
+		m_legs[i]->MoveJoint(SpiderLeg::Hip,   stanceHip(i));
 		m_legs[i]->MoveJoint(SpiderLeg::Knee,  STANCE_KNEE);
 		m_legs[i]->MoveJoint(SpiderLeg::Ankle, STANCE_ANKLE);
 	}
@@ -100,8 +99,8 @@ void Movement::moveTripodHips(const LEG_ID group[TRIPOD_SIZE], const float hip[L
 void Movement::tripodCycle(const float stride[LEG_NUM]) {
 	float fwd[LEG_NUM], back[LEG_NUM];
 	for (int i = 0; i < LEG_NUM; i++) {
-		fwd[i]  = STANCE_HIP + stride[i];
-		back[i] = STANCE_HIP - stride[i];
+		fwd[i]  = stanceHip(i) + stride[i];
+		back[i] = stanceHip(i) - stride[i];
 	}
 
 	// Phase 1: A swings, B is planted and pushes

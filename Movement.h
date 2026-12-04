@@ -49,15 +49,19 @@ const LEG_ID TRIPOD_B[TRIPOD_SIZE] = { LEG_LF, LEG_RM, LEG_LB };
 const int   MOVE_SPEED_DEFAULT = 60;	// abstract speed 0-100 passed to SetSpeed
 
 // Standing pose: angles each joint holds while the foot is on the ground
-const float STANCE_HIP   = 0.0f;
+// Hip stance depends on leg position: front -SPLAY, middle 0, back +SPLAY
+const float STANCE_HIP_OFFSET = 30.0f;
+inline float stanceHip(int leg) {
+	return STANCE_HIP_OFFSET * (float)(leg % 3 - 1);	// leg % 3: 0 front, 1 middle, 2 back
+}
 const float STANCE_KNEE  = 30.0f;
 const float STANCE_ANKLE = 0.0f;
 
 // Swing pose: added to the stance knee/ankle to lift the foot
-const float LIFT_KNEE  = 35.0f;
+const float LIFT_KNEE  = 10.0f;
 const float LIFT_ANKLE = 20.0f;
 
-// Maximum hip travel either side of STANCE_HIP during one step
+// Maximum hip travel either side of stanceHip(leg) during one step
 const float HIP_STRIDE_MAX = 25.0f;	// straight-line stride (joystick y = +/-1)
 const float TURN_STRIDE_MAX = 20.0f;	// differential stride for turning (joystick x = +/-1)
 
