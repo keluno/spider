@@ -9,6 +9,15 @@
  *     scan 360 degrees in 15 degree slices with both sensors,
  *     then turn toward the most open direction.
  *
+ * Walking uses two tripods that take turns:
+ *   tripod A = right front, right back, left middle
+ *   tripod B = left front,  left back,  right middle
+ * Angles use the left-side convention (positive = forward/up);
+ * Motor::Move negates them for the right legs.
+ *
+ * There is no heading sensor, so the heading is dead-reckoned from the turn
+ * commands. TURN_DEG_PER_STEP must be measured on the robot (see below).
+ *
  * KEY0 starts the loop. Hold KEY1 (or press Ctrl+C) to stop; the robot
  * finishes its current step, returns to neutral and powers down the servos.
  */
@@ -17,15 +26,37 @@
 #include <stdint.h>
 #include <unistd.h>
 #include <signal.h>
+#include <math.h>
 #include <iostream>
 #include "MMap.h"
+#include "Motor.h"
 #include "LEDControl.h"
-#include "Spider.h"
+#include "SpiderLeg.h"
 #include "HCSR04.h"
 #include "Joystick.h"
 
 using namespace std;
 
+// Gait
+static const int    LEG_SPEED   = 60;		// abstract speed 0-100; not full power
+static const float  STANCE_KNEE = 15.0f;	// resting knee angle once all legs are enabled
+static const float  LIFT_KNEE   = 35.0f;	// knee angle with the foot lifted
+static const float  LIFT_ANKLE  = 20.0f;	// degrees to raise the ankle
+static const float  HIP_SWING   = 25.0f;	// max hip travel, forward (+) and back (-)
+static const useconds_t POLL_US        = 1000;
+static const useconds_t LEG_POWERUP_US = 2000000;	// settle time after enabling each leg
+
+// Turning
+// Rotation of the body, in degrees, for one Step() with turn = 1 and forward = 0.
+// TODO: calibrate. Run a few turn steps, measure the angle turned, and update.
+static const float  TURN_DEG_PER_STEP = 25.0f;
+// Turn amount used by turnStep(); TURN_DEG_PER_STEP * MIN_TURN must stay below
+// 2 * HEADING_TOLERANCE or rotateTo() can overshoot back and forth.
+static const float  MIN_TURN          = 0.3f;	// ~7.5 degrees per turn step
+static const float  HEADING_TOLERANCE = 5.0f;	// degrees
+static const int    MAX_TURN_STEPS    = 100;	// safety stop for rotateTo()
+
+// Control loop
 static const float  OBSTACLE_CM    = 20.0f;		// forward sensor "tripped" below this distance
 static const float  SCAN_STEP_DEG  = 15.0f;		// rotation between scan readings
 static const int    SCAN_STEPS     = 12;		// 12 x 15 = 180 degrees; two sensors cover 360
@@ -36,6 +67,18 @@ static const useconds_t IDLE_US    = 20000;		// wait when the joystick is center
 static const int LED_WALK = 0;
 static const int LED_SCAN = 1;
 
+// Legs in motor order: leg i uses motors 3i (hip), 3i+1 (knee), 3i+2 (ankle), see Motor.h
+enum { RIGHT_FRONT = 0, RIGHT_MIDDLE, RIGHT_BACK, LEFT_FRONT, LEFT_MIDDLE, LEFT_BACK, LEG_NUM };
+static const char *LEG_NAMES[LEG_NUM] = {
+	"right_front", "right_middle", "right_back", "left_front", "left_middle", "left_back"
+};
+static const int TRIPOD_A[3] = { RIGHT_FRONT, RIGHT_BACK, LEFT_MIDDLE  };
+static const int TRIPOD_B[3] = { LEFT_FRONT,  LEFT_BACK,  RIGHT_MIDDLE };
+static const int ALL_LEGS[LEG_NUM] = { 0, 1, 2, 3, 4, 5 };
+
+static SpiderLeg *legs[LEG_NUM];
+static float heading = 0.0f;	// estimated heading in degrees, clockwise positive
+
 static volatile sig_atomic_t g_stop = 0;
 static void onSigint(int) { g_stop = 1; }
 
@@ -43,11 +86,140 @@ static bool stopRequested(LEDControl *pio) {
 	return g_stop || pio->ReadButton(1);
 }
 
+static float clampf(float v, float lo, float hi) {
+	return (v < lo) ? lo : (v > hi) ? hi : v;
+}
+
 // Wrap an angle to [-180, 180) so the robot always takes the short way around
 static float wrap180(float deg) {
 	while (deg >= 180.0f) deg -= 360.0f;
 	while (deg < -180.0f) deg += 360.0f;
 	return deg;
+}
+
+// +1 for left legs, -1 for right legs; used to split a turn between the sides
+static float sideSign(int leg) {
+	return (leg >= LEFT_FRONT) ? 1.0f : -1.0f;
+}
+
+// Block until every leg in the group finishes its current move
+static void waitForLegs(const int *group, int count) {
+	bool ready = false;
+	while (!ready) {
+		ready = true;
+		for (int i = 0; i < count; i++) {
+			if (!legs[group[i]]->IsReady()) { ready = false; break; }
+		}
+		if (!ready) usleep(POLL_US);
+	}
+}
+
+// Set the same speed on all 3 joints of a leg
+static void setLegSpeed(SpiderLeg *leg, int speed) {
+	for (int joint = 0; joint < SpiderLeg::JOINT_NUM; joint++) {
+		leg->SetSpeed((SpiderLeg::JOINT_ID)joint, speed);
+	}
+}
+
+// Enable one leg, then pause so all 18 servos do not snap to center at the same instant
+static SpiderLeg *bringUpLeg(MMap *m_map, int leg) {
+	int hipID = 3 * leg;
+	cout << "Enabling " << LEG_NAMES[leg] << " leg (motors " << hipID << "-" << hipID + 2 << ")..." << endl;
+	SpiderLeg *l = new SpiderLeg(m_map, hipID, hipID + 1, hipID + 2);
+	setLegSpeed(l, LEG_SPEED);
+	usleep(LEG_POWERUP_US);
+	return l;
+}
+
+// All knees at the stance angle with the hips and ankles centered
+static void stand(void) {
+	for (int i = 0; i < LEG_NUM; i++) {
+		legs[i]->MoveJoint(SpiderLeg::Hip, 0.0f);
+		legs[i]->MoveJoint(SpiderLeg::Knee, STANCE_KNEE);
+		legs[i]->MoveJoint(SpiderLeg::Ankle, 0.0f);
+	}
+	waitForLegs(ALL_LEGS, LEG_NUM);
+}
+
+/**
+ * One cycle of one tripod: lift, swing forward, lower, sweep back
+ * @param group		the 3 legs of the tripod
+ * @param hipSwing	hip swing per leg (indexed by leg); negative swings backward
+ */
+static void LegStep(const int *group, const float *hipSwing) {
+
+	// Lift the foot: knee and ankle together
+	for (int i = 0; i < 3; i++) {
+		legs[group[i]]->MoveJoint(SpiderLeg::Knee, LIFT_KNEE);
+		legs[group[i]]->MoveJoint(SpiderLeg::Ankle, LIFT_ANKLE);
+	}
+	waitForLegs(group, 3);
+
+	// Swing while the foot is off the ground
+	for (int i = 0; i < 3; i++) {
+		legs[group[i]]->MoveJoint(SpiderLeg::Hip, hipSwing[group[i]]);
+	}
+	waitForLegs(group, 3);
+
+	// Lower the foot back to the stance height
+	for (int i = 0; i < 3; i++) {
+		legs[group[i]]->MoveJoint(SpiderLeg::Knee, STANCE_KNEE);
+		legs[group[i]]->MoveJoint(SpiderLeg::Ankle, 0.0f);
+	}
+	waitForLegs(group, 3);
+
+	// Sweep back with the foot down; this stroke is what moves the body
+	for (int i = 0; i < 3; i++) {
+		legs[group[i]]->MoveJoint(SpiderLeg::Hip, -hipSwing[group[i]]);
+	}
+	waitForLegs(group, 3);
+}
+
+/**
+ * One-step motion algorithm based on joystick x and y.
+ * Each leg's hip swing mixes the drive and turn commands, like tank steering:
+ * turning right drives the left legs forward and the right legs backward.
+ *
+ * @param forward	[-1, 1], positive walks forward
+ * @param turn		[-1, 1], positive turns right (clockwise)
+ */
+static void step(float forward, float turn) {
+	forward = clampf(forward, -1.0f, 1.0f);
+	turn    = clampf(turn, -1.0f, 1.0f);
+	if (forward == 0.0f && turn == 0.0f) return;
+
+	float hipSwing[LEG_NUM];
+	for (int i = 0; i < LEG_NUM; i++) {
+		hipSwing[i] = HIP_SWING * clampf(forward + sideSign(i) * turn, -1.0f, 1.0f);
+	}
+
+	LegStep(TRIPOD_A, hipSwing);
+	LegStep(TRIPOD_B, hipSwing);
+
+	// Dead-reckon the heading from the turn that was actually applied after clamping
+	float effectiveTurn = (hipSwing[LEFT_FRONT] - hipSwing[RIGHT_FRONT]) / (2.0f * HIP_SWING);
+	heading += effectiveTurn * TURN_DEG_PER_STEP;
+}
+
+// Rotate in place by the smallest amount the gait allows; positive = clockwise
+static void turnStep(int direction) {
+	step(0.0f, (direction >= 0) ? MIN_TURN : -MIN_TURN);
+}
+
+/**
+ * rotate_to: turn in place by the given number of degrees.
+ *   gather initial heading, target = initial + degrees,
+ *   while |heading - target| > tolerance: rotate min amount toward target
+ *
+ * @param degrees	relative turn, positive = clockwise
+ */
+static void rotateTo(float degrees) {
+	float target = heading + degrees;
+	for (int n = 0; n < MAX_TURN_STEPS && fabsf(heading - target) > HEADING_TOLERANCE; n++) {
+		turnStep((target > heading) ? 1 : -1);
+	}
+	// The final turn step leaves the hips swept back; square up before the next move
+	stand();
 }
 
 /**
@@ -81,14 +253,14 @@ static int findOpenDirection(const float *dist, int size) {
  * The scan itself turns the robot ~180 degrees, so the final turn is measured
  * from the scan's starting heading, not from wherever the robot ended up.
  */
-static void scanAndTurn(Spider *spider, HCSR04 *sonar, LEDControl *pio) {
+static void scanAndTurn(HCSR04 *sonar, LEDControl *pio) {
 	pio->Write1Led(LED_WALK, 0);
 	pio->Write1Led(LED_SCAN, 1);
 	cout << "Obstacle ahead, scanning..." << endl;
 
 	float dist[SCAN_SIZE];
-	float scanStart = spider->GetHeading();
-	spider->Stand();
+	float scanStart = heading;
+	stand();
 
 	for (int i = 0; i < SCAN_STEPS && !stopRequested(pio); i++) {
 		float fwd, rev;
@@ -97,14 +269,14 @@ static void scanAndTurn(Spider *spider, HCSR04 *sonar, LEDControl *pio) {
 		dist[SCAN_STEPS + i] = rev;
 		cout << "  " << i * SCAN_STEP_DEG << " deg: " << fwd << " cm, "
 		     << (SCAN_STEPS + i) * SCAN_STEP_DEG << " deg: " << rev << " cm" << endl;
-		spider->RotateTo(SCAN_STEP_DEG);
+		rotateTo(SCAN_STEP_DEG);
 	}
 	if (stopRequested(pio)) return;
 
 	int index = findOpenDirection(dist, SCAN_SIZE);
-	float turn = wrap180(scanStart + index * SCAN_STEP_DEG - spider->GetHeading());
+	float turn = wrap180(scanStart + index * SCAN_STEP_DEG - heading);
 	cout << "Turning " << turn << " deg" << endl;
-	spider->RotateTo(turn);
+	rotateTo(turn);
 
 	pio->Write1Led(LED_SCAN, 0);
 }
@@ -125,8 +297,10 @@ int main(int argc, char *argv[]){
 	HCSR04 *sonar = new HCSR04(m_map);
 	Joystick *stick = new Joystick(m_map);
 	stick->Calibrate();
-	Spider *spider = new Spider(m_map);
-	spider->Stand();
+	for (int i = 0; i < LEG_NUM; i++) {
+		legs[i] = bringUpLeg(m_map, i);
+	}
+	stand();
 
 	cout << "Set the spider down, then press KEY0 to start. Hold KEY1 to stop." << endl;
 	while (!pio->ReadButton(0) && !g_stop) {
@@ -147,19 +321,24 @@ int main(int argc, char *argv[]){
 				usleep(IDLE_US);
 				continue;
 			}
-			spider->Step(y, x);
+			step(y, x);
 		}
 		if (stopRequested(pio)) break;
 
-		scanAndTurn(spider, sonar, pio);
+		scanAndTurn(sonar, pio);
 	}
 
 	cout << "Stopping..." << endl;
 	pio->WriteAllLeds(0);
-	spider->Reset();
+	for (int i = 0; i < LEG_NUM; i++) {
+		legs[i]->Reset();
+	}
+	waitForLegs(ALL_LEGS, LEG_NUM);
 
 	// delete dynamic objects
-	delete spider;
+	for (int i = 0; i < LEG_NUM; i++) {
+		delete legs[i];
+	}
 	delete stick;
 	delete sonar;
 	delete pio;
