@@ -60,7 +60,7 @@ void Movement::WaitUntilReady(void) {
 
 void Movement::Stand(void) {
 	for (int i = 0; i < LEG_NUM; i++) {
-		m_legs[i]->MoveJoint(SpiderLeg::Hip,   std::abs((-30.0 * i) + 75)-45);
+		m_legs[i]->MoveJoint(SpiderLeg::Hip, 30.0 * (i % 3) - 30.0);
 		m_legs[i]->MoveJoint(SpiderLeg::Knee,  STANCE_KNEE);
 		m_legs[i]->MoveJoint(SpiderLeg::Ankle, STANCE_ANKLE);
 	}
