@@ -58,7 +58,7 @@ const float STANCE_KNEE  = 30.0f;
 const float STANCE_ANKLE = 0.0f;
 
 // Swing pose: added to the stance knee/ankle to lift the foot
-const float LIFT_KNEE  = 10.0f;
+const float LIFT_KNEE  = 25.0f;
 const float LIFT_ANKLE = 20.0f;
 
 // Maximum hip travel either side of stanceHip(leg) during one step
