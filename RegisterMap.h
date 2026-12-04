@@ -293,4 +293,43 @@
 #define SYSID_QSYS_ID 0
 #define SYSID_QSYS_TIMESTAMP 1702958558
 
+/*
+ * ---------------------------------------------------------------------------
+ * Control loop peripherals (HC-SR04 sonars and joystick ADC, used by Main.cpp)
+ *
+ * TODO: these are NOT part of the generated Qsys map above. The offsets below
+ * are placeholders chosen to sit after sysid_qsys. Replace them with the real
+ * offsets from your Quartus/Platform Designer project (or the .sopcinfo
+ * generated header) before running on the robot. Reading or writing an offset
+ * with no slave behind it can hang the bus or crash the program.
+ * ---------------------------------------------------------------------------
+ */
+
+/*
+ * 'sonar_trig_pio': altera_avalon_pio, output only, 2 bits
+ *   bit 0 = TRIG of forward-facing HC-SR04
+ *   bit 1 = TRIG of reverse-facing HC-SR04
+ */
+#define SONAR_TRIG_PIO_BASE 0x160
+#define SONAR_TRIG_PIO_SPAN 16
+
+/*
+ * 'sonar_echo_pio': altera_avalon_pio, input only, 2 bits
+ *   bit 0 = ECHO of forward-facing HC-SR04
+ *   bit 1 = ECHO of reverse-facing HC-SR04
+ * (HC-SR04 ECHO is 5 V; it must be level shifted to 3.3 V for the FPGA pins)
+ */
+#define SONAR_ECHO_PIO_BASE 0x170
+#define SONAR_ECHO_PIO_SPAN 16
+
+/*
+ * 'adc_ltc2308': Terasic LTC2308 ADC controller (DE10-Nano on-board ADC)
+ *   word 0 write: bit 0 = start, bits 3:1 = channel
+ *   word 0 read : bit 0 = conversion done
+ *   word 1 write: number of samples to convert
+ *   word 1 read : next 12-bit sample from the FIFO
+ */
+#define ADC_LTC2308_BASE 0x180
+#define ADC_LTC2308_SPAN 8
+
 #endif /* _REGISTER_MAP_ */
