@@ -8,8 +8,11 @@
  *    0   1    backward
  *    1   0    turn left
  *    1   1    turn right
- *   KEY0 = take one step in the selected direction
+ *   SW2 = 1  reset mode: KEY0 runs Stand() and takes no step
+ *   KEY0 = take one step in the selected direction (or reset, see SW2)
  *   KEY1 = stand and quit
+ *
+ * Board has only KEY0/KEY1, so reset is a switch-selected mode of KEY0.
  *
  * Every step goes through Movement::Step(x, y), the same call the joystick
  * will use, so swapping in the real joystick only replaces readStandInInput().
@@ -26,6 +29,7 @@ using namespace std;
 static const int KEY_STEP = 0;
 static const int KEY_QUIT = 1;
 static const int SW_DIR_MASK = 0x3;		// SW1..SW0
+static const int SW_RESET = 2;			// SW2 up: KEY0 = Stand (reset)
 static const unsigned int BUTTON_POLL_MS = 10;
 
 // Switches -> joystick-style (x, y) in [-1, 1]
@@ -61,12 +65,20 @@ int main() {
 	body->Stand();
 
 	cout << "SW1-SW0: 00 fwd, 01 back, 10 left, 11 right.  KEY0 = step, KEY1 = quit." << endl;
+	cout << "SW2 up + KEY0 = reset to Stand (no power cycle needed)." << endl;
 	int steps = 0;
 	while (true) {
 		if (pio->ReadButton(KEY_QUIT)) break;
 
 		if (pio->ReadButton(KEY_STEP)) {
 			while (pio->ReadButton(KEY_STEP)) sleepMs(BUTTON_POLL_MS);	// act on release
+
+			if (pio->Read1Switch(SW_RESET)) {
+				cout << "Reset: Stand" << endl;
+				body->Stand();
+				sleepMs(BUTTON_POLL_MS);
+				continue;
+			}
 
 			float x, y;
 			const char *name;
