@@ -295,7 +295,7 @@
 
 /*
  * ---------------------------------------------------------------------------
- * Control loop peripherals (HC-SR04 sonars and joystick ADC)
+ * Control loop peripherals (HC-SR04 sonars and joystick ADC, used by Main.cpp)
  *
  * TODO: these are NOT part of the generated Qsys map above. The offsets below
  * are placeholders chosen to sit after sysid_qsys. Replace them with the real
