@@ -50,7 +50,7 @@ const int   MOVE_SPEED_DEFAULT = 60;	// abstract speed 0-100 passed to SetSpeed
 
 // Standing pose: angles each joint holds while the foot is on the ground
 const float STANCE_HIP   = 0.0f;
-const float STANCE_KNEE  = 0.0f;
+const float STANCE_KNEE  = 30.0f;
 const float STANCE_ANKLE = 0.0f;
 
 // Swing pose: added to the stance knee/ankle to lift the foot
