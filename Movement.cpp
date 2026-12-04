@@ -106,13 +106,11 @@ void Movement::tripodCycle(const float stride[LEG_NUM]) {
 	// Phase 1: A swings, B is planted and pushes
 	liftTripod(TRIPOD_A);
 	moveTripodHips(TRIPOD_A, fwd);
-	moveTripodHips(TRIPOD_B, back);
 	WaitUntilReady();
 	lowerTripod(TRIPOD_A);
 
 	// Phase 2: B swings, A is planted and pushes
 	liftTripod(TRIPOD_B);
-	moveTripodHips(TRIPOD_B, fwd);
 	moveTripodHips(TRIPOD_A, back);
 	WaitUntilReady();
 	lowerTripod(TRIPOD_B);
