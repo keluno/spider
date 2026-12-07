@@ -1,9 +1,10 @@
 /**
  * @file   Main.cpp
- * @brief  Coordinated movement of one Spider robot leg
+ * @brief  Tripod-gait walking for the Spider robot
  *
- * Asks which leg (0-5) to control, waits for KEY0, then repeats a stepping
- * cycle on that leg: lift, swing forward, lower, sweep back.
+ * Crouches into a low stance with the left and right legs spread apart, asks
+ * how many steps to take, waits for KEY0, then walks with an alternating
+ * tripod gait.
  */
 
 #include <stdio.h>
@@ -20,18 +21,47 @@
 using namespace std;
 
 static const int    LEG_SPEED  = 60;       // abstract speed 0-100; not full power
-static const float  STANCE_KNEE = 15.0f;   // resting knee angle once all legs are enabled
-static const float  LIFT_KNEE  = 35.0f;    // knee angle with the foot lifted
-static const float  LIFT_ANKLE = 20.0f;    // degrees to raise the ankle
-static const float  HIP_SWING  = 25.0f;    // degrees of hip travel, forward (+) and back (-)
 static const useconds_t POLL_US = 1000;
 static const useconds_t LEG_POWERUP_US = 2000000;  // settle time after enabling each leg
+
+// ---- Stance (crouched "spider" posture) ----
+// Knee up and ankle down puts the knee above the hip and the shin angled down to the floor,
+// which lowers the body. Ankle close to -knee keeps the shin near vertical; a smaller magnitude
+// angles the foot outward for a wider, more stable footprint.
+// If the ankles curl the wrong way on the real robot, flip the sign of the ankle constants.
+static const float  STANCE_KNEE  = 40.0f;  // knee raised above horizontal
+static const float  STANCE_ANKLE = -30.0f; // ankle pointed down
+
+// ---- Starting hip spread ----
+// Front legs angle back and back legs angle forward, so each side's three legs bunch toward
+// the middle and the left and right sides sit slightly apart instead of evenly spaced.
+static const float  HIP_SPREAD   = 15.0f;
+
+// ---- Gait ----
+static const float  LIFT_KNEE    = 25.0f;  // extra knee raise while the foot is in the air
+static const float  LIFT_ANKLE   = 20.0f;  // extra ankle raise while the foot is in the air
+static const float  HIP_SWING    = 20.0f;  // hip travel each side of the leg's neutral angle
+
+// A leg plus its neutral hip angle (front: -HIP_SPREAD, middle: 0, back: +HIP_SPREAD)
+struct Leg {
+	SpiderLeg *leg;
+	float      hipNeutral;
+};
+
+// A tripod: front + back of one side and middle of the other side
+struct Tripod {
+	Leg legs[3];
+};
 
 // Block until all 3 legs finish their current move
 static void waitForLegs(SpiderLeg *leg1, SpiderLeg *leg2, SpiderLeg *leg3) {
 	while (!leg1->IsReady() || !leg2->IsReady() || !leg3->IsReady()) {
 		usleep(POLL_US);
 	}
+}
+
+static void waitForTripod(const Tripod &t) {
+	waitForLegs(t.legs[0].leg, t.legs[1].leg, t.legs[2].leg);
 }
 
 // Set the same speed on all 3 joints of a leg
@@ -50,39 +80,53 @@ static SpiderLeg *bringUpLeg(MMap *m_map, const char *name, int hipID) {
 	return leg;
 }
 
-int LegStep(SpiderLeg *leg1, SpiderLeg *leg2, SpiderLeg *leg3) {
+// Raise (true) or plant (false) every foot of a tripod
+static void setTripodFeet(const Tripod &t, bool lifted) {
+	float knee  = lifted ? STANCE_KNEE  + LIFT_KNEE  : STANCE_KNEE;
+	float ankle = lifted ? STANCE_ANKLE + LIFT_ANKLE : STANCE_ANKLE;
+	for (int i = 0; i < 3; i++) {
+		t.legs[i].leg->MoveJoint(SpiderLeg::Knee,  knee);
+		t.legs[i].leg->MoveJoint(SpiderLeg::Ankle, ankle);
+	}
+}
 
-	// Lift the foot: knee and ankle together
-	leg1->MoveJoint(SpiderLeg::Knee, LIFT_KNEE);
-	leg2->MoveJoint(SpiderLeg::Knee, LIFT_KNEE);
-	leg3->MoveJoint(SpiderLeg::Knee, LIFT_KNEE);
-	leg1->MoveJoint(SpiderLeg::Ankle, LIFT_ANKLE);
-	leg2->MoveJoint(SpiderLeg::Ankle, LIFT_ANKLE);
-	leg3->MoveJoint(SpiderLeg::Ankle, LIFT_ANKLE);
-	waitForLegs(leg1, leg2, leg3);
+// Put every hip of a tripod at neutral + offset (positive = forward)
+static void setTripodHips(const Tripod &t, float offset) {
+	for (int i = 0; i < 3; i++) {
+		t.legs[i].leg->MoveJoint(SpiderLeg::Hip, t.legs[i].hipNeutral + offset);
+	}
+}
 
-	// Swing forward while the foot is off the ground
-	leg1->MoveJoint(SpiderLeg::Hip, HIP_SWING);
-	leg2->MoveJoint(SpiderLeg::Hip, HIP_SWING);
-	leg3->MoveJoint(SpiderLeg::Hip, HIP_SWING);
-	waitForLegs(leg1, leg2, leg3);
+/**
+ * One tripod-gait step. The swing tripod lifts, then swings forward in the air WHILE the
+ * stance tripod pushes back on the floor (this is what moves the body forward), then the
+ * swing tripod plants. The stance tripod never leaves the floor, so the body is always on
+ * three feet and nothing drags.
+ */
+static void TripodStep(const Tripod &swing, const Tripod &stance) {
+	// 1. Lift the swing tripod
+	setTripodFeet(swing, true);
+	waitForTripod(swing);
 
-	// Lower the foot back to the stance height
-	leg1->MoveJoint(SpiderLeg::Knee, STANCE_KNEE);
-	leg2->MoveJoint(SpiderLeg::Knee, STANCE_KNEE);
-	leg3->MoveJoint(SpiderLeg::Knee, STANCE_KNEE);
-	leg1->MoveJoint(SpiderLeg::Ankle, 0.0f);
-	leg2->MoveJoint(SpiderLeg::Ankle, 0.0f);
-	leg3->MoveJoint(SpiderLeg::Ankle, 0.0f);
-	waitForLegs(leg1, leg2, leg3);
+	// 2. Swing forward in the air and push back on the floor at the same time
+	setTripodHips(swing,   +HIP_SWING);
+	setTripodHips(stance,  -HIP_SWING);
+	waitForTripod(swing);
+	waitForTripod(stance);
 
-	// Sweep back with the foot down
-	leg1->MoveJoint(SpiderLeg::Hip, -HIP_SWING);
-	leg2->MoveJoint(SpiderLeg::Hip, -HIP_SWING);
-	leg3->MoveJoint(SpiderLeg::Hip, -HIP_SWING);
-	waitForLegs(leg1, leg2, leg3);
+	// 3. Plant the swing tripod
+	setTripodFeet(swing, false);
+	waitForTripod(swing);
+}
 
-	return 0;
+// Lift one tripod, bring its hips back to neutral, and plant it again
+static void recenterTripod(const Tripod &t) {
+	setTripodFeet(t, true);
+	waitForTripod(t);
+	setTripodHips(t, 0.0f);
+	waitForTripod(t);
+	setTripodFeet(t, false);
+	waitForTripod(t);
 }
 
 int main(int argc, char *argv[]){
@@ -103,44 +147,41 @@ int main(int argc, char *argv[]){
 	SpiderLeg *middle_right = bringUpLeg(m_map, "middle_right", 12);
 	SpiderLeg *back_right   = bringUpLeg(m_map, "back_right",   15);
 
-	// With every leg enabled, raise all six knees to the stance angle
-	SpiderLeg *legs[] = { front_left, middle_left, back_left, front_right, middle_right, back_right };
-	for (int i = 0; i < 6; i++) {
-		legs[i]->MoveJoint(SpiderLeg::Knee, STANCE_KNEE);
-	}
-	waitForLegs(front_left, middle_left, back_left);
-	waitForLegs(front_right, middle_right, back_right);
+	// Tripod A: front_left, back_left, middle_right. Tripod B: front_right, back_right, middle_left.
+	Tripod tripodA = {{ { front_left,  -HIP_SPREAD }, { back_left,  +HIP_SPREAD }, { middle_right, 0.0f } }};
+	Tripod tripodB = {{ { front_right, -HIP_SPREAD }, { back_right, +HIP_SPREAD }, { middle_left,  0.0f } }};
+
+	// With every leg enabled, crouch into the starting stance: hips spread, knees up, ankles down
+	setTripodHips(tripodA, 0.0f);
+	setTripodHips(tripodB, 0.0f);
+	setTripodFeet(tripodA, false);
+	setTripodFeet(tripodB, false);
+	waitForTripod(tripodA);
+	waitForTripod(tripodB);
 
 	int step_num = -1;
-	cout << "Enter step number (0-5): ";
+	cout << "Enter number of steps: ";
 	if (!(cin >> step_num) || step_num < 0) {
-		cout << "Invalid leg number. Terminating..." << endl;
+		cout << "Invalid step count. Terminating..." << endl;
 		return 1;
 	}
 
-	cout << "Hold the spider, then press KEY0 to start." << endl;
+	cout << "Place the spider on the floor, then press KEY0 to start." << endl;
 	while (!pio->ReadButton(0)) {
 		usleep(10000);
 	}
 
-	// Angles use the left-side convention (positive = forward/up); Motor::Move negates for right legs
+	// Angles use the left-side convention (positive = forward/up); Motor::Move negates for right legs.
+	// One "step" = both tripods take a turn, so every leg moves once.
 	for (int step = 0; step < step_num; step++) {
 		cout << "Step " << step + 1 << " of " << step_num << endl;
-
-		LegStep(front_left, back_left, middle_right);
-		waitForLegs(front_left, back_left, middle_right);
-		LegStep(front_right, back_right, middle_left);
-		waitForLegs(front_right, back_right, middle_left);
+		TripodStep(tripodA, tripodB);
+		TripodStep(tripodB, tripodA);
 	}
 
-	front_left->Reset();
-	back_left->Reset();
-	middle_right->Reset();
-	front_right->Reset();
-	back_right->Reset();
-	middle_left->Reset();
-	waitForLegs(front_left, back_left, middle_right);
-	waitForLegs(front_right, back_right, middle_left);
+	// Return to the starting stance one tripod at a time so no foot is dragged back to center
+	recenterTripod(tripodA);
+	recenterTripod(tripodB);
 
 	// delete dynamic objects
 	delete front_left;
