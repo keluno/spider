@@ -25,18 +25,20 @@ static const float      TICKS_PER_DEGREE    = (float)(PWM_MAX - PWM_MIN) / (floa
 *	Constructor initializes the specified servo
 *	with defualt values
 */
-Motor::Motor(MMap* mio, int MonotrID)
+Motor::Motor(MMap* mio, int MonotrID, float initAngle)
 {
 	m_nMotorID = MonotrID;		// Motor ID (0-17) specifies rc servo to test
-	motor_angle = 0.0;			// Angle [-90 to 90] degrees. 0.0 is the defualt
+	if (initAngle < DEGREE_MIN) initAngle = DEGREE_MIN;
+	if (initAngle > DEGREE_MAX) initAngle = DEGREE_MAX;
+	motor_angle = initAngle;	// Angle [-90 to 90] degrees the servo starts at
 	motor_speed = DELAY_MAX; 	// Actual delay in cycles. Higher delay ==> slow speed
 	mmio = mio;					// Memory map object for register access
 	
-	uint32_t duty_cycle = 75000;	// Neutral 0.0 degrees
-	// 	Setup the PWM period, default (duty cycle=75000), default speed=1700 cycles
+	// Program period, slowest speed and the starting angle BEFORE enabling the PWM, so the
+	// first position the servo sees is initAngle (not 0 degrees followed by a second move)
 	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_TOTAL_DUR), PWM_PERIOD);
-	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_HIGH_DUR), duty_cycle);
 	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ADJ_SPEED), motor_speed);
+	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_HIGH_DUR), AngleToDuty(motor_angle));
 	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ABORT), 0);	// wake up mode
 }
 
@@ -128,7 +130,14 @@ void Motor::Move(float fAngle) {
 	}
 
 	motor_angle = fAngle;
+	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_HIGH_DUR), AngleToDuty(fAngle));
+}
 
+/**
+ *	Convert a caller-side angle to a PWM duty cycle, mirroring right-side servos
+ */
+uint32_t Motor::AngleToDuty(float fAngle)
+{
 	// Right-side servos are mounted mirrored, so negate for the hardware only
 	float hwAngle = fAngle;
 	if (m_nMotorID < FIRST_LEFT_MOTOR_ID) {
@@ -138,7 +147,5 @@ void Motor::Move(float fAngle) {
 
 	// Pre-lab 1: duty = 25000 + (angle + 90) * 100000/180, rounded to the nearest tick
 	float duty = PWM_MIN + (hwAngle - DEGREE_MIN) * TICKS_PER_DEGREE;
-	uint32_t duty_cycle = (uint32_t)roundf(duty);
-
-	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_HIGH_DUR), duty_cycle);
+	return (uint32_t)roundf(duty);
 }

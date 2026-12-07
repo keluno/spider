@@ -84,15 +84,17 @@ float Spider::HipNeutral(int leg)
 
 /**
  * Enable one leg at a time so all 18 servos do not jump at once.
- * Each Motor starts at 0 degrees: legs straight out, which is the safe
- * starting shape before Standup() bends them.
+ * Each leg's servos are enabled directly at the crouched stance angles, so the
+ * legs never pass through the straight-legged 0 degree "table" pose first.
  */
 void Spider::Init(void)
 {
 	for (int i = 0; i < LEG_NUM; i++) {
 		int hip = i * 3;
 		cout << "Enabling " << LEG_NAME[i] << " leg (motors " << hip << "-" << hip + 2 << ")" << endl;
-		m_szLeg[i] = new SpiderLeg(m_mmio, hip, hip + 1, hip + 2);
+		m_szLeg[i] = new SpiderLeg(m_mmio, hip, hip + 1, hip + 2,
+		                           HipNeutral(i), STANCE_KNEE, STANCE_ANKLE);
+		m_hipOffset[i] = 0.0f;
 		for (int j = 0; j < SpiderLeg::JOINT_NUM; j++) {
 			m_szLeg[i]->SetSpeed((SpiderLeg::JOINT_ID)j, LEG_SPEED);
 		}
@@ -101,25 +103,34 @@ void Spider::Init(void)
 	WaitReady();
 }
 
+// Move a value toward a target by at most one stand-up increment
+static float stepToward(float current, float target)
+{
+	if (current < target) return fminf(current + STANDUP_STEP, target);
+	return fmaxf(current - STANDUP_STEP, target);
+}
+
 /**
- * Spread the hips first, then bend every knee and ankle together in small
- * increments, so all six legs share the load and nothing jerks or hyperextends.
+ * Ease every joint from wherever it is to the stance, all legs together, in small
+ * increments so nothing jerks or hyperextends. Init() already enables the legs at
+ * the stance, so this normally only fixes anything that was nudged by hand.
  */
 void Spider::Standup(void)
 {
-	for (int i = 0; i < LEG_NUM; i++) {
-		m_szLeg[i]->MoveJoint(SpiderLeg::Hip, HipNeutral(i));
-		m_hipOffset[i] = 0.0f;
-	}
-	WaitReady();
-
-	float knee = 0.0f, ankle = 0.0f;
-	while (knee < STANCE_KNEE || ankle < STANCE_ANKLE) {
-		knee  = fminf(knee  + STANDUP_STEP, STANCE_KNEE);
-		ankle = fminf(ankle + STANDUP_STEP, STANCE_ANKLE);
+	bool moving = true;
+	while (moving) {
+		moving = false;
 		for (int i = 0; i < LEG_NUM; i++) {
-			m_szLeg[i]->MoveJoint(SpiderLeg::Knee,  knee);
-			m_szLeg[i]->MoveJoint(SpiderLeg::Ankle, ankle);
+			float target[SpiderLeg::JOINT_NUM] = { HipNeutral(i), STANCE_KNEE, STANCE_ANKLE };
+			for (int j = 0; j < SpiderLeg::JOINT_NUM; j++) {
+				SpiderLeg::JOINT_ID joint = (SpiderLeg::JOINT_ID)j;
+				float now = m_szLeg[i]->GetfAngle(joint);
+				if (now != target[j]) {
+					m_szLeg[i]->MoveJoint(joint, stepToward(now, target[j]));
+					moving = true;
+				}
+			}
+			m_hipOffset[i] = 0.0f;
 		}
 		WaitReady();
 	}

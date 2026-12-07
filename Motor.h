@@ -95,7 +95,8 @@ private:
 
 public:
 	// Class Member functions
-	Motor(MMap* mmio, int nMonotrID);
+	// initAngle is the first position the servo is sent to when its PWM is enabled
+	Motor(MMap* mmio, int nMonotrID, float initAngle = 0.0f);
 	~Motor();
 	void Reset(void);
 	bool IsReady(void);
@@ -103,6 +104,9 @@ public:
 	void SetSpeed(int Speed);
 	uint32_t GetSpeed(void);
 	void Move(float fAngle);
+
+private:
+	uint32_t AngleToDuty(float fAngle);
 };
 
 #endif /* CMOTOR_H_ */
