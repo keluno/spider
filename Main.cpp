@@ -24,22 +24,23 @@ static const int    LEG_SPEED  = 60;       // abstract speed 0-100; not full pow
 static const useconds_t POLL_US = 1000;
 static const useconds_t LEG_POWERUP_US = 2000000;  // settle time after enabling each leg
 
+// Angles below come from the professor's reference Spider.cpp, which uses the same
+// convention as Motor::Move (all joints on motors 0-8, the right legs, are negated).
+
 // ---- Stance (crouched "spider" posture) ----
-// Knee up and ankle down puts the knee above the hip and the shin angled down to the floor,
-// which lowers the body. Ankle close to -knee keeps the shin near vertical; a smaller magnitude
-// angles the foot outward for a wider, more stable footprint.
-// If the ankles curl the wrong way on the real robot, flip the sign of the ankle constants.
-static const float  STANCE_KNEE  = 40.0f;  // knee raised above horizontal
-static const float  STANCE_ANKLE = -30.0f; // ankle pointed down
+// Knee up and ankle folded down puts the knee above the hip and the shin angled down to the
+// floor, which lowers the body. Raise STANCE_KNEE a little to sit lower.
+static const float  STANCE_KNEE  = 45.0f;  // reference: Knee_Down_Base
+static const float  STANCE_ANKLE = 45.0f;  // reference: Ankle_Base
 
 // ---- Starting hip spread ----
 // Front legs angle back and back legs angle forward, so each side's three legs bunch toward
 // the middle and the left and right sides sit slightly apart instead of evenly spaced.
-static const float  HIP_SPREAD   = 15.0f;
+static const float  HIP_SPREAD   = 20.0f;  // reference: HipF_Base = -20, HipB_Base = +20
 
 // ---- Gait ----
-static const float  LIFT_KNEE    = 25.0f;  // extra knee raise while the foot is in the air
-static const float  LIFT_ANKLE   = 20.0f;  // extra ankle raise while the foot is in the air
+static const float  LIFT_KNEE    = 15.0f;  // extra knee raise in the air (reference Knee_Up_Base = 60)
+static const float  LIFT_ANKLE   = 0.0f;   // reference keeps the ankle fixed while stepping
 static const float  HIP_SWING    = 20.0f;  // hip travel each side of the leg's neutral angle
 
 // A leg plus its neutral hip angle (front: -HIP_SPREAD, middle: 0, back: +HIP_SPREAD)
@@ -140,16 +141,17 @@ int main(int argc, char *argv[]){
 	// Create necessary class objects
 	MMap *m_map = new MMap();
 	LEDControl *pio = new LEDControl(m_map);
-	SpiderLeg *front_left   = bringUpLeg(m_map, "front_left",   0);
-	SpiderLeg *middle_left  = bringUpLeg(m_map, "middle_left",  3);
-	SpiderLeg *back_left    = bringUpLeg(m_map, "back_left",    6);
-	SpiderLeg *front_right  = bringUpLeg(m_map, "front_right",  9);
-	SpiderLeg *middle_right = bringUpLeg(m_map, "middle_right", 12);
-	SpiderLeg *back_right   = bringUpLeg(m_map, "back_right",   15);
+	// Motors 0-8 are the right legs and 9-17 the left legs (Motor.h and the reference agree)
+	SpiderLeg *front_right  = bringUpLeg(m_map, "front_right",  0);
+	SpiderLeg *middle_right = bringUpLeg(m_map, "middle_right", 3);
+	SpiderLeg *back_right   = bringUpLeg(m_map, "back_right",   6);
+	SpiderLeg *front_left   = bringUpLeg(m_map, "front_left",   9);
+	SpiderLeg *middle_left  = bringUpLeg(m_map, "middle_left",  12);
+	SpiderLeg *back_left    = bringUpLeg(m_map, "back_left",    15);
 
-	// Tripod A: front_left, back_left, middle_right. Tripod B: front_right, back_right, middle_left.
-	Tripod tripodA = {{ { front_left,  -HIP_SPREAD }, { back_left,  +HIP_SPREAD }, { middle_right, 0.0f } }};
-	Tripod tripodB = {{ { front_right, -HIP_SPREAD }, { back_right, +HIP_SPREAD }, { middle_left,  0.0f } }};
+	// Tripod A: front_right, back_right, middle_left. Tripod B: front_left, back_left, middle_right.
+	Tripod tripodA = {{ { front_right, -HIP_SPREAD }, { back_right, +HIP_SPREAD }, { middle_left,  0.0f } }};
+	Tripod tripodB = {{ { front_left,  -HIP_SPREAD }, { back_left,  +HIP_SPREAD }, { middle_right, 0.0f } }};
 
 	// With every leg enabled, crouch into the starting stance: hips spread, knees up, ankles down
 	setTripodHips(tripodA, 0.0f);
@@ -171,7 +173,7 @@ int main(int argc, char *argv[]){
 		usleep(10000);
 	}
 
-	// Angles use the left-side convention (positive = forward/up); Motor::Move negates for right legs.
+	// Positive = forward/up on both sides; Motor::Move negates the right legs (motors 0-8).
 	// One "step" = both tripods take a turn, so every leg moves once.
 	for (int step = 0; step < step_num; step++) {
 		cout << "Step " << step + 1 << " of " << step_num << endl;
