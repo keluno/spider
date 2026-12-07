@@ -27,6 +27,12 @@ static const useconds_t LEG_ENABLE_US  = 1000000;	// pause between enabling legs
 static const useconds_t POLL_US        = 1000;
 static const float      STANDUP_STEP   = 5.0f;		// degrees per stand-up increment
 
+// Project 4.1: the spider first extends its legs, then bends them to stand up.
+// 0 degrees on every joint is the extended pose (the reference Init() also uses 0).
+static const float INIT_HIP   = 0.0f;
+static const float INIT_KNEE  = 0.0f;
+static const float INIT_ANKLE = 0.0f;
+
 // Closed path: a square. Calibrate these on the floor you test on.
 static const int PATH_SIDES         = 4;
 static const int PATH_STEPS_PER_SIDE = 3;	// full gait cycles along each side
@@ -83,9 +89,8 @@ float Spider::HipNeutral(int leg)
 }
 
 /**
- * Enable one leg at a time so all 18 servos do not jump at once.
- * Each leg's servos are enabled directly at the crouched stance angles, so the
- * legs never pass through the straight-legged 0 degree "table" pose first.
+ * Project 4.1, step 1: enable one leg at a time with every joint at the extended
+ * INIT_* pose, so all 18 servos do not jump at once and no leg hyperextends.
  */
 void Spider::Init(void)
 {
@@ -93,7 +98,7 @@ void Spider::Init(void)
 		int hip = i * 3;
 		cout << "Enabling " << LEG_NAME[i] << " leg (motors " << hip << "-" << hip + 2 << ")" << endl;
 		m_szLeg[i] = new SpiderLeg(m_mmio, hip, hip + 1, hip + 2,
-		                           HipNeutral(i), STANCE_KNEE, STANCE_ANKLE);
+		                           INIT_HIP, INIT_KNEE, INIT_ANKLE);
 		m_hipOffset[i] = 0.0f;
 		for (int j = 0; j < SpiderLeg::JOINT_NUM; j++) {
 			m_szLeg[i]->SetSpeed((SpiderLeg::JOINT_ID)j, LEG_SPEED);
@@ -111,9 +116,9 @@ static float stepToward(float current, float target)
 }
 
 /**
- * Ease every joint from wherever it is to the stance, all legs together, in small
- * increments so nothing jerks or hyperextends. Init() already enables the legs at
- * the stance, so this normally only fixes anything that was nudged by hand.
+ * Project 4.1, step 2: bend from the extended pose into the stance. Every joint of
+ * every leg moves together in small increments, so all six legs share the load and
+ * nothing jerks, swivels unevenly or hyperextends.
  */
 void Spider::Standup(void)
 {
