@@ -27,11 +27,14 @@ static const useconds_t LEG_ENABLE_US  = 1000000;	// pause between enabling legs
 static const useconds_t POLL_US        = 1000;
 static const float      STANDUP_STEP   = 5.0f;		// degrees per stand-up increment
 
-// Project 4.1: the spider first extends its legs, then bends them to stand up.
-// 0 degrees on every joint is the extended pose (the reference Init() also uses 0).
-static const float INIT_HIP   = 0.0f;
+// Project 4.1: the spider rests on its body with its legs extended flat, then bends
+// them so the feet press into the floor and lift the body up into the stance.
+// Ankle 0 points the lower leg straight down from the upper leg (the "table" pose), so
+// a negative ankle swings it outward. Knee 0 + ankle -80 is nearly straight out, kept
+// 10 degrees short of the servo limit. Hips start at their spread angle so the legs
+// never swivel while carrying weight.
 static const float INIT_KNEE  = 0.0f;
-static const float INIT_ANKLE = 0.0f;
+static const float INIT_ANKLE = -80.0f;
 
 // Closed path: a square. Calibrate these on the floor you test on.
 static const int PATH_SIDES         = 4;
@@ -98,7 +101,7 @@ void Spider::Init(void)
 		int hip = i * 3;
 		cout << "Enabling " << LEG_NAME[i] << " leg (motors " << hip << "-" << hip + 2 << ")" << endl;
 		m_szLeg[i] = new SpiderLeg(m_mmio, hip, hip + 1, hip + 2,
-		                           INIT_HIP, INIT_KNEE, INIT_ANKLE);
+		                           HipNeutral(i), INIT_KNEE, INIT_ANKLE);
 		m_hipOffset[i] = 0.0f;
 		for (int j = 0; j < SpiderLeg::JOINT_NUM; j++) {
 			m_szLeg[i]->SetSpeed((SpiderLeg::JOINT_ID)j, LEG_SPEED);
@@ -108,37 +111,57 @@ void Spider::Init(void)
 	WaitReady();
 }
 
-// Move a value toward a target by at most one stand-up increment
-static float stepToward(float current, float target)
-{
-	if (current < target) return fminf(current + STANDUP_STEP, target);
-	return fmaxf(current - STANDUP_STEP, target);
-}
-
 /**
- * Project 4.1, step 2: bend from the extended pose into the stance. Every joint of
- * every leg moves together in small increments, so all six legs share the load and
- * nothing jerks, swivels unevenly or hyperextends.
+ * Move every joint of every leg from where it is now to target[][], all arriving at
+ * the same time, in increments of at most STANDUP_STEP degrees.
  */
-void Spider::Standup(void)
+void Spider::RampTo(const float target[LEG_NUM][SpiderLeg::JOINT_NUM])
 {
-	bool moving = true;
-	while (moving) {
-		moving = false;
+	float start[LEG_NUM][SpiderLeg::JOINT_NUM];
+	float largest = 0.0f;
+	for (int i = 0; i < LEG_NUM; i++) {
+		for (int j = 0; j < SpiderLeg::JOINT_NUM; j++) {
+			start[i][j] = m_szLeg[i]->GetfAngle((SpiderLeg::JOINT_ID)j);
+			largest = fmaxf(largest, fabsf(target[i][j] - start[i][j]));
+		}
+	}
+
+	int increments = (int)ceilf(largest / STANDUP_STEP);
+	for (int n = 1; n <= increments; n++) {
+		float t = (float)n / (float)increments;
 		for (int i = 0; i < LEG_NUM; i++) {
-			float target[SpiderLeg::JOINT_NUM] = { HipNeutral(i), STANCE_KNEE, STANCE_ANKLE };
 			for (int j = 0; j < SpiderLeg::JOINT_NUM; j++) {
-				SpiderLeg::JOINT_ID joint = (SpiderLeg::JOINT_ID)j;
-				float now = m_szLeg[i]->GetfAngle(joint);
-				if (now != target[j]) {
-					m_szLeg[i]->MoveJoint(joint, stepToward(now, target[j]));
-					moving = true;
-				}
+				m_szLeg[i]->MoveJoint((SpiderLeg::JOINT_ID)j, start[i][j] + (target[i][j] - start[i][j]) * t);
 			}
-			m_hipOffset[i] = 0.0f;
 		}
 		WaitReady();
 	}
+}
+
+/**
+ * Project 4.1, step 2: bend from the extended pose into the stance, all six legs together.
+ *  Phase 1: raise the knees while the lower legs stay extended. The body is still resting
+ *           on the floor, so the feet only rise and nothing carries weight yet.
+ *  Phase 2: fold the ankles down. The feet sweep down, meet the floor and press the body
+ *           up into the stance. The feet only ever move downward in this phase, so the
+ *           body rises steadily without overshooting or dropping back.
+ */
+void Spider::Standup(void)
+{
+	float target[LEG_NUM][SpiderLeg::JOINT_NUM];
+
+	for (int i = 0; i < LEG_NUM; i++) {
+		target[i][SpiderLeg::Hip]   = HipNeutral(i);
+		target[i][SpiderLeg::Knee]  = STANCE_KNEE;
+		target[i][SpiderLeg::Ankle] = m_szLeg[i]->GetfAngle(SpiderLeg::Ankle);
+		m_hipOffset[i] = 0.0f;
+	}
+	RampTo(target);
+
+	for (int i = 0; i < LEG_NUM; i++) {
+		target[i][SpiderLeg::Ankle] = STANCE_ANKLE;
+	}
+	RampTo(target);
 }
 
 /**

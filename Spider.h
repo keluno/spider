@@ -57,6 +57,7 @@ private:
 	void  HalfStep(TRIPOD_ID swing, const float dir[LEG_NUM]);
 	void  Gait(const float dir[LEG_NUM]);
 	void  RecenterTripod(TRIPOD_ID t);
+	void  RampTo(const float target[LEG_NUM][SpiderLeg::JOINT_NUM]);
 };
 
 #endif /* SPIDER_H_ */

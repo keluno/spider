@@ -19,7 +19,8 @@ int main(int argc, char *argv[])
 	cout << "\nProgram Starting...! (build " << __DATE__ << " " << __TIME__ << ")" << endl;
 
 	// Nothing has touched the hardware yet; no PWM register is written until Enter is pressed
-	cout << "Hold the spider off the table, then press Enter to enable the servos." << endl;
+	cout << "Set the spider on the floor resting on its body, then press Enter to enable the servos." << endl;
+	cout << "It will spread its legs out flat, then push itself up to stand." << endl;
 	cin.ignore(10000, '\n');
 
 	MMap *m_map = new MMap();
@@ -31,7 +32,7 @@ int main(int argc, char *argv[])
 	cout << "Spider Standup" << endl;
 	spider->Standup();
 
-	cout << "Place the spider on the floor, then press Enter to test each leg." << endl;
+	cout << "Press Enter to test each leg." << endl;
 	cin.ignore(10000, '\n');
 	spider->TestLegs();
 
