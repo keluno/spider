@@ -26,8 +26,8 @@ public:
 	} LEG_ID;
 
 	typedef enum {
-		TRIPOD1 = 0,	// RF, LM, RB
-		TRIPOD2,		// LF, RM, LB
+		TRIPOD1 = 0,	// RF, LM, RB  (Lecture 21 "Tripod B")
+		TRIPOD2,		// LF, RM, LB  (Lecture 21 "Tripod R")
 		TRIPOD_NUM
 	} TRIPOD_ID;
 
@@ -55,7 +55,9 @@ private:
 	float HipNeutral(int leg);
 	void  SetTripodFeet(TRIPOD_ID t, bool lifted);
 	void  HalfStep(TRIPOD_ID swing, const float dir[LEG_NUM]);
-	void  Gait(const float dir[LEG_NUM]);
+	void  Step(const float dir[LEG_NUM]);
+	void  MoveTripodHips(TRIPOD_ID t, const float dir[LEG_NUM], float amount);
+	void  Rotate(bool clockwise);
 	void  RecenterTripod(TRIPOD_ID t);
 	void  RampTo(const float target[LEG_NUM][SpiderLeg::JOINT_NUM]);
 };

@@ -2,10 +2,14 @@
  * @file   Spider.cpp
  * @brief  Whole-robot control for the Terasic Spider: stand up, walk, turn, follow a path
  *
- * Every motion is built from one tripod half-step: the swing tripod lifts,
- * swings its hips in the air WHILE the planted tripod pushes the opposite way
- * on the floor (this is what moves the body), then the swing tripod plants.
- * Forward, backward and turning only differ in which way each leg swings.
+ * Follows Lecture 21 (EECE2160 Spider Robot Walking):
+ *  - Tripod B = LM, RF, RB and Tripod R = RM, LF, LB.
+ *  - One step = one tripod: raise it, swing it forward while the other tripod
+ *    swings back on the ground, lower it. Backward is the same with directions
+ *    reversed. Each MoveForward()/MoveBackward() call is one step and the
+ *    tripods alternate, so two calls = the lecture's "two steps forward".
+ *  - Rotating right (CW): raise B, rotate B clockwise, lower B, raise R, rotate B
+ *    counterclockwise on the ground (turns the body), lower R. Left is mirrored.
  */
 
 #include <iostream>
@@ -38,9 +42,10 @@ static const float INIT_ANKLE = -80.0f;
 
 // Closed path: a square. Calibrate these on the floor you test on.
 static const int PATH_SIDES         = 4;
-static const int PATH_STEPS_PER_SIDE = 3;	// full gait cycles along each side
-static const int PATH_TURN_STEPS    = 3;	// turn cycles that add up to about 90 degrees
+static const int PATH_STEPS_PER_SIDE = 6;	// forward steps along each side
+static const int PATH_TURN_STEPS    = 4;	// right-turn steps that add up to about 90 degrees
 
+// TRIPOD1 is the lecture's Tripod B, TRIPOD2 is Tripod R
 static const int TRIPOD_LEGS[Spider::TRIPOD_NUM][3] = {
 	{ Spider::LEG_RF, Spider::LEG_LM, Spider::LEG_RB },
 	{ Spider::LEG_LF, Spider::LEG_RM, Spider::LEG_LB },
@@ -50,14 +55,14 @@ static const char *LEG_NAME[Spider::LEG_NUM] = {
 	"right front", "right middle", "right back", "left front", "left middle", "left back"
 };
 
-// Direction each leg's hip swings while in the air (+1 forward, -1 back).
-// For turning, a left turn swings the right legs forward and the left legs back,
-// so the planted feet push the body around counter-clockwise.
-//                                    RF    RM    RB    LF    LM    LB
+// Hip direction per leg, in our convention (+ = forward on both sides; Motor::Move
+// negates the right legs, as Lecture 21 slide 15 says to).
+// Lecture 21 slide 14: every hip servo turns clockwise (seen from above) as its duty
+// cycle rises, so clockwise is + on the left legs and - on the right legs.
+//                                                    RF  RM  RB  LF  LM  LB
 static const float DIR_FORWARD[Spider::LEG_NUM]  = { +1, +1, +1, +1, +1, +1 };
 static const float DIR_BACKWARD[Spider::LEG_NUM] = { -1, -1, -1, -1, -1, -1 };
-static const float DIR_LEFT[Spider::LEG_NUM]     = { +1, +1, +1, -1, -1, -1 };
-static const float DIR_RIGHT[Spider::LEG_NUM]    = { -1, -1, -1, +1, +1, +1 };
+static const float DIR_CW[Spider::LEG_NUM]       = { -1, -1, -1, +1, +1, +1 };
 
 Spider::Spider(MMap *mmio)
 {
@@ -187,8 +192,8 @@ void Spider::SetTripodFeet(TRIPOD_ID t, bool lifted)
 }
 
 /**
- * Lift the swing tripod, move its hips to dir*SWING in the air while the other
- * tripod pushes to -dir*SWING on the floor, then plant the swing tripod.
+ * Lecture 21 slide 11: raise the swing tripod, swing it to dir*SWING while the
+ * tripod on the ground swings to -dir*SWING (this moves the body), lower it.
  */
 void Spider::HalfStep(TRIPOD_ID swing, const float dir[LEG_NUM])
 {
@@ -212,10 +217,12 @@ void Spider::HalfStep(TRIPOD_ID swing, const float dir[LEG_NUM])
 }
 
 /**
- * One full cycle (every leg moves once). Starts with whichever tripod has the
- * farthest to travel, so switching between commands never wastes a half-step.
+ * One step (Lecture 21 slide 11). Lecture step 1, "determine which tripod to raise":
+ * pick the tripod whose step moves the legs the farthest. From the stance this is
+ * Tripod B, and after that the tripods alternate; it also never wastes a step when
+ * switching between forward and backward.
  */
-void Spider::Gait(const float dir[LEG_NUM])
+void Spider::Step(const float dir[LEG_NUM])
 {
 	float travel1 = 0.0f;
 	for (int k = 0; k < 3; k++) {
@@ -231,17 +238,50 @@ void Spider::Gait(const float dir[LEG_NUM])
 		travel2 += fabsf(-dir[a] * HIP_SWING - m_hipOffset[a]);
 		travel2 += fabsf(+dir[b] * HIP_SWING - m_hipOffset[b]);
 	}
-
-	TRIPOD_ID first = (travel1 >= travel2) ? TRIPOD1 : TRIPOD2;
-	TRIPOD_ID second = (first == TRIPOD1) ? TRIPOD2 : TRIPOD1;
-	HalfStep(first, dir);
-	HalfStep(second, dir);
+	HalfStep((travel1 >= travel2) ? TRIPOD1 : TRIPOD2, dir);
 }
 
-void Spider::MoveForward(void)  { Gait(DIR_FORWARD); }
-void Spider::MoveBackward(void) { Gait(DIR_BACKWARD); }
-void Spider::LeftTurn(void)     { Gait(DIR_LEFT); }
-void Spider::RightTurn(void)    { Gait(DIR_RIGHT); }
+void Spider::MoveTripodHips(TRIPOD_ID t, const float dir[LEG_NUM], float amount)
+{
+	for (int k = 0; k < 3; k++) {
+		int l = TRIPOD_LEGS[t][k];
+		m_hipOffset[l] = dir[l] * amount;
+		m_szLeg[l]->MoveJoint(SpiderLeg::Hip, HipNeutral(l) + m_hipOffset[l]);
+	}
+}
+
+/**
+ * One rotation step (Lecture 21 slide 12). clockwise = true turns right.
+ */
+void Spider::Rotate(bool clockwise)
+{
+	float turn = clockwise ? +HIP_SWING : -HIP_SWING;
+
+	// 1-2) Raise Tripod B and rotate it in the turn direction while it is in the air
+	SetTripodFeet(TRIPOD1, true);
+	WaitReady();
+	MoveTripodHips(TRIPOD1, DIR_CW, +turn);
+	WaitReady();
+
+	// 2-3) Lower Tripod B, then raise Tripod R so it does not drag
+	SetTripodFeet(TRIPOD1, false);
+	WaitReady();
+	SetTripodFeet(TRIPOD2, true);
+	WaitReady();
+
+	// 4) Rotate Tripod B the other way on the ground: this turns the body
+	MoveTripodHips(TRIPOD1, DIR_CW, -turn);
+	WaitReady();
+
+	// 5) Lower Tripod R
+	SetTripodFeet(TRIPOD2, false);
+	WaitReady();
+}
+
+void Spider::MoveForward(void)  { Step(DIR_FORWARD); }
+void Spider::MoveBackward(void) { Step(DIR_BACKWARD); }
+void Spider::LeftTurn(void)     { Rotate(false); }
+void Spider::RightTurn(void)    { Rotate(true); }
 
 /**
  * Walk a square: go forward along a side, turn right about 90 degrees, repeat.
