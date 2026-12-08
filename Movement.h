@@ -62,7 +62,7 @@ const float LIFT_KNEE  = 25.0f;
 const float LIFT_ANKLE = 20.0f;
 
 // Maximum hip travel either side of stanceHip(leg) during one step
-const float HIP_STRIDE_MAX = 25.0f;	// straight-line stride (joystick y = +/-1)
+const float HIP_STRIDE_MAX = 12.5f;	// straight-line stride (joystick y = +/-1)
 const float TURN_STRIDE_MAX = 20.0f;	// differential stride for turning (joystick x = +/-1)
 
 /* ---------- Joystick input ---------- */
