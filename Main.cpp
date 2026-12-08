@@ -19,7 +19,8 @@ int main(int argc, char *argv[])
 	cout << "\nProgram Starting...! (build " << __DATE__ << " " << __TIME__ << ")" << endl;
 
 	// Nothing has touched the hardware yet; no PWM register is written until Enter is pressed
-	cout << "Set the spider on the floor resting on its body, then press Enter to enable the servos." << endl;
+	cout << "Set the spider on the floor resting on its body. If any legs are folded under it," << endl;
+	cout << "spread them out by hand so it lies flat, then press Enter to enable the servos." << endl;
 	cout << "It will spread its legs out flat, then push itself up to stand." << endl;
 	cin.ignore(10000, '\n');
 

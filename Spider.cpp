@@ -27,7 +27,7 @@ static const float HIP_SPREAD   = 20.0f;	// front legs angled back, back legs fo
 static const float HIP_SWING    = 20.0f;	// hip travel each side of neutral
 
 static const int        LEG_SPEED      = 60;		// 0-100
-static const useconds_t LEG_ENABLE_US  = 1000000;	// pause between enabling legs
+static const useconds_t LEG_ENABLE_US  = 1000000;	// pause between enabling leg pairs
 static const float      STANDUP_STEP   = 5.0f;		// degrees per stand-up increment
 
 // Project 4.1: the spider rests on its body with its legs extended flat, then bends
@@ -135,22 +135,36 @@ float Spider::HipNeutral(int leg)
 }
 
 /**
- * Project 4.1, step 1: enable one leg at a time with every joint at the extended
- * INIT_* pose, so all 18 servos do not jump at once and no leg hyperextends.
+ * Project 4.1, step 1: enable the legs with every joint at the extended INIT_* pose.
+ * Legs are enabled in left/right mirror pairs (middle, then front, then back), so
+ * both sides of the body always drop or rise together and the spider stays level.
+ * Enabling all 18 servos at once is avoided so they do not all jump at the same instant.
  */
 void Spider::Init(void)
 {
-	for (int i = 0; i < LEG_NUM; i++) {
-		int hip = i * 3;
-		cout << "Enabling " << LEG_NAME[i] << " leg (motors " << hip << "-" << hip + 2 << ")" << endl;
-		m_szLeg[i] = new SpiderLeg(m_mmio, hip, hip + 1, hip + 2,
-		                           HipNeutral(i), INIT_KNEE, INIT_ANKLE);
-		m_hipOffset[i] = 0.0f;
-		for (int j = 0; j < SpiderLeg::JOINT_NUM; j++) {
-			m_szLeg[i]->SetSpeed((SpiderLeg::JOINT_ID)j, LEG_SPEED);
+	static const int PAIRS[3][2] = {
+		{ LEG_RM, LEG_LM },
+		{ LEG_RF, LEG_LF },
+		{ LEG_RB, LEG_LB },
+	};
+
+	for (int p = 0; p < 3; p++) {
+		for (int s = 0; s < 2; s++) {
+			int i = PAIRS[p][s];
+			int hip = i * 3;
+			cout << "Enabling " << LEG_NAME[i] << " leg (motors " << hip << "-" << hip + 2 << ")" << endl;
+			m_szLeg[i] = new SpiderLeg(m_mmio, hip, hip + 1, hip + 2,
+			                           HipNeutral(i), INIT_KNEE, INIT_ANKLE);
+			m_hipOffset[i] = 0.0f;
+		}
+		for (int s = 0; s < 2; s++) {
+			int i = PAIRS[p][s];
+			for (int j = 0; j < SpiderLeg::JOINT_NUM; j++) {
+				m_szLeg[i]->SetSpeed((SpiderLeg::JOINT_ID)j, LEG_SPEED);
+			}
 		}
 		usleep(LEG_ENABLE_US);
-		cout << "  " << LEG_NAME[i] << " leg ready" << endl;
+		cout << "  " << LEG_NAME[PAIRS[p][0]] << " and " << LEG_NAME[PAIRS[p][1]] << " legs ready" << endl;
 	}
 	WaitReady();
 }
