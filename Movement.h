@@ -61,9 +61,20 @@ const float STANCE_ANKLE = 0.0f;
 const float LIFT_KNEE  = 25.0f;
 const float LIFT_ANKLE = 20.0f;
 
-// Maximum hip travel either side of stanceHip(leg) during one step
-const float HIP_STRIDE_MAX = 12.5f;	// straight-line stride (joystick y = +/-1)
+// Maximum hip offset either side of stanceHip(leg). A leg swings from -stride to
+// +stride, so the hip sweeps 2x this value every phase after the first.
+const float HIP_STRIDE_MAX = 12.5f;	// straight-line stride (joystick y = +/-1): 25 deg sweep
 const float TURN_STRIDE_MAX = 20.0f;	// differential stride for turning (joystick x = +/-1)
+
+// Per-position stride multiplier. Middle legs sit perpendicular to the body, where a
+// degree of hip turn moves the foot furthest fore/aft, so they get a shorter stride.
+const float STRIDE_SCALE_FRONT  = 1.0f;
+const float STRIDE_SCALE_MIDDLE = 0.7f;
+const float STRIDE_SCALE_BACK   = 1.0f;
+inline float strideScale(int leg) {
+	const float scale[3] = { STRIDE_SCALE_FRONT, STRIDE_SCALE_MIDDLE, STRIDE_SCALE_BACK };
+	return scale[leg % 3];	// leg % 3: 0 front, 1 middle, 2 back
+}
 
 /* ---------- Joystick input ---------- */
 

@@ -133,8 +133,8 @@ void Movement::Step(float x, float y) {
 	float stride[LEG_NUM];
 	for (int i = 0; i < LEG_NUM; i++) {
 		float turn = isLeftLeg(i) ? x : -x;
-		stride[i] = clampf(y * HIP_STRIDE_MAX + turn * TURN_STRIDE_MAX,
-		                   -HIP_STRIDE_MAX, HIP_STRIDE_MAX);
+		stride[i] = strideScale(i) * clampf(y * HIP_STRIDE_MAX + turn * TURN_STRIDE_MAX,
+		                                    -HIP_STRIDE_MAX, HIP_STRIDE_MAX);
 	}
 	tripodCycle(stride);
 }
