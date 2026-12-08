@@ -59,6 +59,15 @@ bool SpiderLeg::IsReady(void){
 }
 
 /**
+ *  Wait for all 3 joints to finish (each with a timeout, see Motor::WaitReady)
+ */
+void SpiderLeg::WaitReady(void){
+	for (int i = 0; i < JOINT_NUM; i++) {
+		m_szMotor[i]->WaitReady();
+	}
+}
+
+/**
  *  Get the angle for the specified joint
  */
 float SpiderLeg::GetfAngle(JOINT_ID JointID)

@@ -19,6 +19,8 @@ using namespace std;
 static const int        FIRST_LEFT_MOTOR_ID = 9;     // IDs 0-8 are right legs, 9-17 are left legs
 static const uint32_t   READY_BIT_MASK      = 0x1;
 static const useconds_t READY_POLL_US       = 1000;  // 1 ms between Servo Ready checks
+// Longest legal move: full range at the slowest delay = 100000 * 1700 cycles / 50 MHz = 3.4 s
+static const useconds_t READY_TIMEOUT_US    = 5000000;
 static const float      TICKS_PER_DEGREE    = (float)(PWM_MAX - PWM_MIN) / (float)(DEGREE_MAX - DEGREE_MIN);  // 100000/180
 
 /*
@@ -33,6 +35,7 @@ Motor::Motor(MMap* mio, int MonotrID, float initAngle)
 	motor_angle = initAngle;	// Angle [-90 to 90] degrees the servo starts at
 	motor_speed = DELAY_MAX; 	// Actual delay in cycles. Higher delay ==> slow speed
 	mmio = mio;					// Memory map object for register access
+	no_ready_bit = false;
 	
 	// Program period, slowest speed and the starting angle BEFORE enabling the PWM, so the
 	// first position the servo sees is initAngle (not 0 degrees followed by a second move)
@@ -64,9 +67,33 @@ void Motor::Reset(void){
 */
 bool Motor::IsReady(void)
 {
+	if (no_ready_bit) return true;	// stopped reporting; do not hang the program on it
 	// A read at the Servo Adjust Delay offset returns the status; LSB = 1 means done moving
 	int status = mmio->RegisterRead(szPWM_Base[m_nMotorID] + REG_ADJ_STATUS);
 	return (status & READY_BIT_MASK) == READY_BIT_MASK;
+}
+
+/**
+ * Wait until this servo reports ready. If it never does (servo power off, FPGA not
+ * programmed, wiring), print a warning once and stop waiting on it, instead of
+ * hanging the whole program silently.
+ */
+bool Motor::WaitReady(void)
+{
+	useconds_t waited = 0;
+	while (!IsReady()) {
+		if (waited >= READY_TIMEOUT_US) {
+			int status = mmio->RegisterRead(szPWM_Base[m_nMotorID] + REG_ADJ_STATUS);
+			cout << "WARNING: motor " << m_nMotorID << " never reported ready (status register = 0x"
+			     << hex << status << dec << "). Check the 12 V servo power, the motor's cable, and"
+			     << " that the FPGA was programmed at boot. No longer waiting on this motor." << endl;
+			no_ready_bit = true;
+			return false;
+		}
+		usleep(READY_POLL_US);
+		waited += READY_POLL_US;
+	}
+	return true;
 }
 
 /**
@@ -90,9 +117,7 @@ void Motor::SetSpeed(int speed)
 	if (speed > SPEED_MAX) speed = SPEED_MAX;
 
 	// Never change the delay while the servo is moving
-	while (!IsReady()) {
-		usleep(READY_POLL_US);
-	}
+	WaitReady();
 
 	// Pre-lab 2: delay = 1700 - 7*speed (speed 0 -> 1700 cycles, speed 100 -> 1000 cycles)
 	motor_speed = DELAY_MAX - ((DELAY_MAX - DELAY_MIN) * speed) / (SPEED_MAX - SPEED_MIN);
@@ -125,9 +150,7 @@ void Motor::Move(float fAngle) {
 	if (fAngle == 0.0f) fAngle = 0.0f;
 
 	// Never change the duty cycle while the servo is moving
-	while (!IsReady()) {
-		usleep(READY_POLL_US);
-	}
+	WaitReady();
 
 	motor_angle = fAngle;
 	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_HIGH_DUR), AngleToDuty(fAngle));

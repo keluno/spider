@@ -28,7 +28,6 @@ static const float HIP_SWING    = 20.0f;	// hip travel each side of neutral
 
 static const int        LEG_SPEED      = 60;		// 0-100
 static const useconds_t LEG_ENABLE_US  = 1000000;	// pause between enabling legs
-static const useconds_t POLL_US        = 1000;
 static const float      STANDUP_STEP   = 5.0f;		// degrees per stand-up increment
 
 // Project 4.1: the spider rests on its body with its legs extended flat, then bends
@@ -124,9 +123,7 @@ Spider::~Spider()
 void Spider::WaitReady(void)
 {
 	for (int i = 0; i < LEG_NUM; i++) {
-		while (m_szLeg[i] && !m_szLeg[i]->IsReady()) {
-			usleep(POLL_US);
-		}
+		if (m_szLeg[i]) m_szLeg[i]->WaitReady();
 	}
 }
 
@@ -153,6 +150,7 @@ void Spider::Init(void)
 			m_szLeg[i]->SetSpeed((SpiderLeg::JOINT_ID)j, LEG_SPEED);
 		}
 		usleep(LEG_ENABLE_US);
+		cout << "  " << LEG_NAME[i] << " leg ready" << endl;
 	}
 	WaitReady();
 }
@@ -211,6 +209,7 @@ void Spider::RampAllLegs(float knee, float ankle)
  */
 void Spider::Standup(void)
 {
+	cout << "  Placing feet..." << endl;
 	// Phase 1a: raise the knees, keeping the lower legs pointing the same way
 	float knee0  = m_szLeg[0]->GetfAngle(SpiderLeg::Knee);
 	float ankle0 = m_szLeg[0]->GetfAngle(SpiderLeg::Ankle);
@@ -219,6 +218,7 @@ void Spider::Standup(void)
 	// Phase 1b: fold the lower legs down to place the feet
 	RampAllLegs(PLACE_KNEE, PLACE_ANKLE);
 
+	cout << "  Pushing body up..." << endl;
 	// Phase 2: lower the feet straight down to the stance height, keeping them in place
 	float placeX, placeZ, stanceX, stanceZ;
 	footPosition(PLACE_KNEE, PLACE_ANKLE, placeX, placeZ);
@@ -235,6 +235,7 @@ void Spider::Standup(void)
 		WaitReady();
 	}
 
+	cout << "  Stepping legs in..." << endl;
 	// Phase 3: step each tripod in from the wide stance to the normal stance
 	for (int t = 0; t < TRIPOD_NUM; t++) {
 		for (int k = 0; k < 3; k++) m_szLeg[TRIPOD_LEGS[t][k]]->MoveJoint(SpiderLeg::Knee, TUCK_KNEE);
