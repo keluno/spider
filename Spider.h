@@ -60,6 +60,7 @@ private:
 	void  Rotate(bool clockwise);
 	void  RecenterTripod(TRIPOD_ID t);
 	void  RampTo(const float target[LEG_NUM][SpiderLeg::JOINT_NUM]);
+	void  RampAllLegs(float knee, float ankle);
 };
 
 #endif /* SPIDER_H_ */

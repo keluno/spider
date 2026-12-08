@@ -40,6 +40,47 @@ static const float      STANDUP_STEP   = 5.0f;		// degrees per stand-up incremen
 static const float INIT_KNEE  = 0.0f;
 static const float INIT_ANKLE = -80.0f;
 
+// ---- Stand-up geometry ----
+// Measure these on the robot with a ruler, as straight lines (the lower leg is curved):
+//   FEMUR_CM: knee servo shaft to ankle servo shaft
+//   TIBIA_CM: ankle servo shaft to the tip of the foot
+// They let Standup() push the body straight up without the feet sliding on the floor.
+static const float FEMUR_CM = 4.5f;
+static const float TIBIA_CM = 10.0f;
+
+// Where the feet are placed before they take any weight: knee high, lower leg angled
+// down and out, foot well out to the side (like the reference code's knee 90, ankle 45)
+static const float PLACE_KNEE  = 85.0f;
+static const float PLACE_ANKLE = 40.0f;
+static const float LIFT_STEP_CM = 0.25f;	// body height change per stand-up increment
+static const float TUCK_KNEE    = 70.0f;	// knee while a tripod steps in to the stance (extra clearance)
+
+static const float DEG = 3.14159265f / 180.0f;
+
+// Foot position relative to the knee shaft, in cm: x outward, z up.
+// Angle convention: knee up is +; ankle 0 points the lower leg at 90 degrees down from the
+// upper leg and + folds it further under, so the lower leg's angle is knee - 90 - ankle.
+static void footPosition(float knee, float ankle, float &x, float &z)
+{
+	float tibia = knee - 90.0f - ankle;
+	x = FEMUR_CM * cosf(knee * DEG) + TIBIA_CM * cosf(tibia * DEG);
+	z = FEMUR_CM * sinf(knee * DEG) + TIBIA_CM * sinf(tibia * DEG);
+}
+
+// Inverse of footPosition(): knee and ankle angles that put the foot at (x, z),
+// choosing the knee-up solution (the spider posture).
+static void legAngles(float x, float z, float &knee, float &ankle)
+{
+	float d = sqrtf(x * x + z * z);
+	float c = (FEMUR_CM * FEMUR_CM + d * d - TIBIA_CM * TIBIA_CM) / (2.0f * FEMUR_CM * d);
+	if (c > 1.0f)  c = 1.0f;		// out of reach: get as close as possible
+	if (c < -1.0f) c = -1.0f;
+	float k = atan2f(z, x) + acosf(c);
+	float tibia = atan2f(z - FEMUR_CM * sinf(k), x - FEMUR_CM * cosf(k));
+	knee  = k / DEG;
+	ankle = knee - 90.0f - tibia / DEG;
+}
+
 // Closed path: a square. Calibrate these on the floor you test on.
 static const int PATH_SIDES         = 4;
 static const int PATH_STEPS_PER_SIDE = 6;	// forward steps along each side
@@ -143,30 +184,66 @@ void Spider::RampTo(const float target[LEG_NUM][SpiderLeg::JOINT_NUM])
 	}
 }
 
-/**
- * Project 4.1, step 2: bend from the extended pose into the stance, all six legs together.
- *  Phase 1: raise the knees while the lower legs stay extended. The body is still resting
- *           on the floor, so the feet only rise and nothing carries weight yet.
- *  Phase 2: fold the ankles down. The feet sweep down, meet the floor and press the body
- *           up into the stance. The feet only ever move downward in this phase, so the
- *           body rises steadily without overshooting or dropping back.
- */
-void Spider::Standup(void)
+// Ramp every leg's knee and ankle to the same angles, hips at neutral
+void Spider::RampAllLegs(float knee, float ankle)
 {
 	float target[LEG_NUM][SpiderLeg::JOINT_NUM];
-
 	for (int i = 0; i < LEG_NUM; i++) {
 		target[i][SpiderLeg::Hip]   = HipNeutral(i);
-		target[i][SpiderLeg::Knee]  = STANCE_KNEE;
-		target[i][SpiderLeg::Ankle] = m_szLeg[i]->GetfAngle(SpiderLeg::Ankle);
+		target[i][SpiderLeg::Knee]  = knee;
+		target[i][SpiderLeg::Ankle] = ankle;
 		m_hipOffset[i] = 0.0f;
 	}
 	RampTo(target);
+}
 
-	for (int i = 0; i < LEG_NUM; i++) {
-		target[i][SpiderLeg::Ankle] = STANCE_ANKLE;
+/**
+ * Project 4.1, step 2: bend from the extended pose and stand up. The body cannot rise
+ * straight into the stance, because a foot cannot touch the floor under its knee
+ * while the body is still lying down. So:
+ *  Phase 1: in the air, raise the knees (lower legs keep their angle), then fold the
+ *           lower legs down over the top until the feet are placed out to the side.
+ *  Phase 2: push the body STRAIGHT UP: each increment lowers every foot by
+ *           LIFT_STEP_CM at the same distance out, so the feet press down without
+ *           sliding on the floor. This ends in a wide stance at the final height.
+ *  Phase 3: one tripod at a time, lift the legs, fold them into the stance and set
+ *           them down. The other tripod holds the body the whole time.
+ */
+void Spider::Standup(void)
+{
+	// Phase 1a: raise the knees, keeping the lower legs pointing the same way
+	float knee0  = m_szLeg[0]->GetfAngle(SpiderLeg::Knee);
+	float ankle0 = m_szLeg[0]->GetfAngle(SpiderLeg::Ankle);
+	RampAllLegs(PLACE_KNEE, ankle0 + (PLACE_KNEE - knee0));
+
+	// Phase 1b: fold the lower legs down to place the feet
+	RampAllLegs(PLACE_KNEE, PLACE_ANKLE);
+
+	// Phase 2: lower the feet straight down to the stance height, keeping them in place
+	float placeX, placeZ, stanceX, stanceZ;
+	footPosition(PLACE_KNEE, PLACE_ANKLE, placeX, placeZ);
+	footPosition(STANCE_KNEE, STANCE_ANKLE, stanceX, stanceZ);
+	int increments = (int)ceilf(fabsf(placeZ - stanceZ) / LIFT_STEP_CM);
+	for (int n = 1; n <= increments; n++) {
+		float z = placeZ + (stanceZ - placeZ) * (float)n / (float)increments;
+		float knee, ankle;
+		legAngles(placeX, z, knee, ankle);
+		for (int i = 0; i < LEG_NUM; i++) {
+			m_szLeg[i]->MoveJoint(SpiderLeg::Knee,  knee);
+			m_szLeg[i]->MoveJoint(SpiderLeg::Ankle, ankle);
+		}
+		WaitReady();
 	}
-	RampTo(target);
+
+	// Phase 3: step each tripod in from the wide stance to the normal stance
+	for (int t = 0; t < TRIPOD_NUM; t++) {
+		for (int k = 0; k < 3; k++) m_szLeg[TRIPOD_LEGS[t][k]]->MoveJoint(SpiderLeg::Knee, TUCK_KNEE);
+		WaitReady();
+		for (int k = 0; k < 3; k++) m_szLeg[TRIPOD_LEGS[t][k]]->MoveJoint(SpiderLeg::Ankle, STANCE_ANKLE);
+		WaitReady();
+		SetTripodFeet((TRIPOD_ID)t, false);
+		WaitReady();
+	}
 }
 
 /**
