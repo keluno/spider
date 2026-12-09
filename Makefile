@@ -3,7 +3,7 @@
 TARGET = spider
 
 CROSS_COMPILE = arm-linux-gnueabihf-
-CFLAGS = -g -Wall -std=gnu++11 -I ${SOCEDS_DEST_ROOT}/ip/altera/hps/altera_hps/hwlib/include
+CFLAGS = -g -Wall -std=gnu++11 -MMD -MP -I ${SOCEDS_DEST_ROOT}/ip/altera/hps/altera_hps/hwlib/include
 LDFLAGS =  -g -Wall  -lstdc++  -lrt
 CC = $(CROSS_COMPILE)g++
 
@@ -21,6 +21,10 @@ $(TARGET): Main.o MMap.o LEDControl.o Motor.o SpiderLeg.o Movement.o
 %.o : %.cpp
 	$(CC) $(CFLAGS) -c $< -o $@
 
+# -MMD writes a .d file per object listing the headers it includes, so editing a
+# header (e.g. a constant in Movement.h) rebuilds every object that uses it
+-include $(wildcard *.d)
+
 .PHONY: clean
 clean:
-	rm -f $(TARGET) *.a *.o *~
+	rm -f $(TARGET) *.a *.o *.d *~

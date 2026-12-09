@@ -137,7 +137,7 @@ static void shutdown(Movement *body, MMap *m_map) {
 }
 
 int main() {
-	cout << "\nProgram Starting...!" << endl;
+	cout << "\nProgram Starting...! (build " << __DATE__ << " " << __TIME__ << ")" << endl;
 
 	MMap *m_map = new MMap();
 	if (!m_map->isMapped()) {
