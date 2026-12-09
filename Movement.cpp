@@ -77,14 +77,12 @@ void Movement::Stand(void) {
 /* ---------- initialization / stand-up ---------- */
 
 /**
- * Bring every joint to the extended INIT_* pose (project 4.1: extend the legs
- * horizontally, then bend them to stand). The servos cannot report where they are, so
- * each one jumps to its INIT_* angle at its own top speed when its PWM turns on.
- * Gentle enable, as in the 2024 reference code: the legs are created with every output
- * OFF, then switched on one joint at a time (hip, knee, ankle, leg by leg); each one
- * reports ready and gets JOINT_ENABLE_SETTLE_US more before the next starts. Only one servo jumps at once, which
- * keeps the current draw low. Hips start at their stance angle so the legs never swivel
- * while carrying weight. Every later move starts from this known pose.
+ * Enable all six legs at once with every joint at the extended INIT_* pose (project 4.1:
+ * extend the legs horizontally, then bend them to stand). Works from any leg position:
+ * the servos cannot report where they are, so each one jumps to its INIT_* angle at its
+ * own speed. The operator holds the robot, so the jump carries no load. Every later move
+ * starts from this known pose. Hips start at their stance angle so the legs never
+ * swivel while carrying weight.
  */
 void Movement::Init(void) {
 	if (m_initialized) return;
@@ -93,13 +91,8 @@ void Movement::Init(void) {
 		m_legs[i] = new SpiderLeg(m_mmio, hipID, hipID + 1, hipID + 2,
 		                          stanceHip(i), INIT_KNEE, INIT_ANKLE);
 	}
-	for (int i = 0; i < LEG_NUM; i++) {
-		for (int j = 0; j < SpiderLeg::JOINT_NUM; j++) {
-			m_legs[i]->EnableJoint((SpiderLeg::JOINT_ID)j);
-			usleep(JOINT_ENABLE_SETTLE_US);
-		}
-	}
 	SetSpeed(m_speed);
+	usleep(INIT_SETTLE_US);		// servos are open loop: give them time to physically arrive
 	WaitUntilReady();
 	m_initialized = true;
 }

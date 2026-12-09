@@ -37,24 +37,12 @@ Motor::Motor(MMap* mio, int MonotrID, float initAngle)
 	mmio = mio;					// Memory map object for register access
 	no_ready_bit = false;
 	
-	// Program period, slowest speed and the starting angle with the output OFF; Enable()
-	// turns it on. Only legal delays (DELAY_MIN-DELAY_MAX) are written, and the delay is
-	// never changed while the servo is moving (a 1-clock enable delay, changed 3 ms later,
-	// left the ready bit stuck at 0 on every motor, 2026-12-09).
-	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ABORT), 1);	// output off
+	// Program period, slowest speed and the starting angle BEFORE enabling the PWM, so the
+	// first position the servo sees is initAngle (not 0 degrees followed by a second move)
 	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_TOTAL_DUR), PWM_PERIOD);
 	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ADJ_SPEED), motor_speed);
 	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_HIGH_DUR), AngleToDuty(motor_angle));
-}
-
-/**
- * Turn the PWM output on at initAngle and wait (with the usual timeout) until the
- * servo reports it has arrived, so the caller can enable the next one.
- */
-void Motor::Enable(void)
-{
-	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ABORT), 0);	// output on
-	WaitReady();
+	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ABORT), 0);	// wake up mode
 }
 
 /**
