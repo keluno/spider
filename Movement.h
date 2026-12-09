@@ -99,13 +99,15 @@ const float SQUARE_TURN_DEG   = 90.0f;	// + = clockwise, so the square goes to t
 
 /* ---------- Initialization / stand-up ---------- */
 
-// Init pose: legs extended flat (robot held, then set on its belly). Ankle 0 points the
-// lower leg straight down from the upper leg; a POSITIVE ankle swings it outward
-// (tested 2026-12-09: -80 folded the ankles inward under the body).
-// Knee 0 + ankle +80 is nearly straight out, kept 10 degrees short of the servo limit.
+// Init pose: legs extended flat (robot held, then set on its belly), as in project 4.1.
+// Knee 0 + ankle -80 is nearly straight out, 10 degrees short of the servo limit (the walk
+// branch lies flat with these values when every servo starts near this pose).
 const float INIT_KNEE  = 0.0f;
-const float INIT_ANKLE = 80.0f;
-const useconds_t INIT_SETTLE_US = 1000000;	// time for the legs to reach the flat pose
+const float INIT_ANKLE = -80.0f;
+// Gentle enable (as in the 2024 reference code): servos are switched on one joint at a time,
+// so only one servo makes its full-speed jump to the init pose at once. This keeps the
+// current draw on the 12 V supply low and lets each leg settle before the next one moves.
+const useconds_t JOINT_ENABLE_SETTLE_US = 400000;	// > a servo's full-range travel time
 
 const float STANDUP_STEP_DEG = 5.0f;	// largest per-joint change per ramp increment
 
@@ -135,7 +137,7 @@ public:
 	~Movement();
 
 	// Setup / pose
-	void Init(void);					// create + enable all 18 servos at the flat init pose
+	void Init(void);					// enable the 18 servos one at a time at the flat init pose
 	void Standup(void);					// flat pose -> knees up -> ankles down to stance
 	void TestLegs(void);				// lift and lower each leg in turn (project 4.1)
 	void Stand(void);					// all legs to the stance pose

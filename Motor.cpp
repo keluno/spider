@@ -21,6 +21,8 @@ static const uint32_t   READY_BIT_MASK      = 0x1;
 static const useconds_t READY_POLL_US       = 1000;  // 1 ms between Servo Ready checks
 // Longest legal move: full range at the slowest delay = 100000 * 1700 cycles / 50 MHz = 3.4 s
 static const useconds_t READY_TIMEOUT_US    = 5000000;
+static const uint32_t   INSTANT_DELAY       = 1;        // ramp delay used only while enabling
+static const useconds_t ENABLE_RAMP_US      = 3000;     // > the 2 ms full-range ramp at INSTANT_DELAY
 static const float      TICKS_PER_DEGREE    = (float)(PWM_MAX - PWM_MIN) / (float)(DEGREE_MAX - DEGREE_MIN);  // 100000/180
 
 /*
@@ -37,12 +39,25 @@ Motor::Motor(MMap* mio, int MonotrID, float initAngle)
 	mmio = mio;					// Memory map object for register access
 	no_ready_bit = false;
 	
-	// Program period, slowest speed and the starting angle BEFORE enabling the PWM, so the
-	// first position the servo sees is initAngle (not 0 degrees followed by a second move)
+	// The FPGA ramps from the last duty cycle it held (possibly a previous run's) to any new
+	// target. With the output OFF, set the ramp delay to 1 clock (a full-range ramp then
+	// takes 100000 clocks = 2 ms, inside one 20 ms period) and load initAngle, so the first
+	// pulse the servo sees after Enable() is initAngle, not the old pose.
+	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ABORT), 1);	// output off
 	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_TOTAL_DUR), PWM_PERIOD);
-	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ADJ_SPEED), motor_speed);
+	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ADJ_SPEED), INSTANT_DELAY);
 	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_HIGH_DUR), AngleToDuty(motor_angle));
-	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ABORT), 0);	// wake up mode
+}
+
+/**
+ * Turn the PWM output on at initAngle, then restore the slow default speed.
+ * The servo cannot report where it is, so it moves to initAngle at its own top speed.
+ */
+void Motor::Enable(void)
+{
+	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ABORT), 0);	// output on
+	usleep(ENABLE_RAMP_US);		// let the 2 ms register ramp finish
+	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ADJ_SPEED), motor_speed);
 }
 
 /**

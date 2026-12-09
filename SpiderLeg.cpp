@@ -59,6 +59,14 @@ bool SpiderLeg::IsReady(void){
 }
 
 /**
+ *  Turn on one joint's PWM output; it moves to the init angle given to the constructor
+ */
+void SpiderLeg::EnableJoint(JOINT_ID JointID){
+	assert(JointID >= 0 && JointID < JOINT_NUM);
+	m_szMotor[JointID]->Enable();
+}
+
+/**
  *  Wait for all 3 joints to finish (each with a timeout, see Motor::WaitReady)
  */
 void SpiderLeg::WaitReady(void){
