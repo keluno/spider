@@ -37,22 +37,23 @@ Motor::Motor(MMap* mio, int MonotrID, float initAngle)
 	mmio = mio;					// Memory map object for register access
 	no_ready_bit = false;
 	
-	// Load the starting angle with the output OFF; Enable() turns the output on.
-	// The delay is written before the duty cycle, so it never changes during a move
-	// (changing it mid-move can leave the FPGA servo controller stuck), and only normal
-	// delay values (DELAY_MIN..DELAY_MAX) are ever used.
-	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ABORT), 1);	// output off
+	// Only the period and the (slow) speed are set here. The angle is written in Enable(),
+	// AFTER the output is turned on: the FPGA ignores an angle written while the output is
+	// off, and the servo then never starts that move or reports ready (the reference code
+	// notes "The servo angle needs to be explicitly set to 0.0 to enable").
 	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_TOTAL_DUR), PWM_PERIOD);
 	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ADJ_SPEED), motor_speed);
-	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_HIGH_DUR), AngleToDuty(motor_angle));
 }
 
 /**
- * Turn the PWM output on.
+ * Turn the PWM output on, then send the starting angle. The servo moves to it from the
+ * last angle the FPGA was given (normally the flat pose the previous run ended in) at
+ * the slow default speed.
  */
 void Motor::Enable(void)
 {
 	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ABORT), 0);	// output on
+	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_HIGH_DUR), AngleToDuty(motor_angle));
 }
 
 /**

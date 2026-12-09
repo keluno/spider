@@ -28,7 +28,6 @@ static const float HIP_SWING    = 20.0f;	// hip travel each side of neutral
 
 static const int        LEG_SPEED      = 60;		// 0-100
 static const useconds_t LEG_SETTLE_US  = 1000000;	// time for the legs to reach the flat pose
-static const useconds_t START_LOAD_US  = 4000000;	// max wait for start angles to load (outputs off)
 static const float      STANDUP_STEP   = 5.0f;		// degrees per stand-up increment
 
 // Project 4.1: the spider rests on its body with its legs extended flat, then bends
@@ -123,9 +122,9 @@ float Spider::HipNeutral(int leg)
 
 /**
  * Project 4.1, step 1, from whatever position the spider is in. The servos cannot report
- * where they are, so all 18 are switched on at the same instant straight to the flat
- * INIT pose (see the Motor constructor: the first pulse each one gets is this pose).
- * Every leg moves together, so nothing can tip the body over: whether it was standing,
+ * where they are, so all 18 are switched on together and sent to the flat INIT pose
+ * (output on first, then the angle; see Motor::Enable). Every leg moves at the same time
+ * and at the same slow speed, so nothing can tip the body over: whether it was standing,
  * lying flat or folded up, it settles evenly onto its belly with the legs extended.
  */
 void Spider::Init(void)
@@ -136,15 +135,6 @@ void Spider::Init(void)
 		m_szLeg[i] = new SpiderLeg(m_mmio, hip, hip + 1, hip + 2,
 		                           HipNeutral(i), INIT_KNEE, INIT_ANKLE);
 		m_hipOffset[i] = 0.0f;
-	}
-	// Give the servo controller time to load the start angles while the outputs are off
-	// (at most the longest move at the slowest speed, about 3.4 s). Not an error if it
-	// does not: then each servo moves to its start angle slowly once switched on.
-	for (useconds_t waited = 0; waited < START_LOAD_US; waited += 10000) {
-		bool all = true;
-		for (int i = 0; i < LEG_NUM; i++) if (!m_szLeg[i]->IsReady()) all = false;
-		if (all) break;
-		usleep(10000);
 	}
 	for (int i = 0; i < LEG_NUM; i++) {
 		m_szLeg[i]->Enable();
