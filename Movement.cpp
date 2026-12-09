@@ -81,8 +81,8 @@ void Movement::Stand(void) {
  * horizontally, then bend them to stand). The servos cannot report where they are, so
  * each one jumps to its INIT_* angle at its own top speed when its PWM turns on.
  * Gentle enable, as in the 2024 reference code: the legs are created with every output
- * OFF, then switched on one joint at a time (hip, knee, ankle, leg by leg), each given
- * JOINT_ENABLE_SETTLE_US to arrive before the next. Only one servo jumps at once, which
+ * OFF, then switched on one joint at a time (hip, knee, ankle, leg by leg); each one
+ * reports ready and gets JOINT_ENABLE_SETTLE_US more before the next starts. Only one servo jumps at once, which
  * keeps the current draw low. Hips start at their stance angle so the legs never swivel
  * while carrying weight. Every later move starts from this known pose.
  */

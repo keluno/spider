@@ -107,7 +107,9 @@ const float INIT_ANKLE = -80.0f;
 // Gentle enable (as in the 2024 reference code): servos are switched on one joint at a time,
 // so only one servo makes its full-speed jump to the init pose at once. This keeps the
 // current draw on the 12 V supply low and lets each leg settle before the next one moves.
-const useconds_t JOINT_ENABLE_SETTLE_US = 400000;	// > a servo's full-range travel time
+// Enable() already waits for the ready bit; this is extra time for the servo to physically
+// catch up with its command before the next joint starts.
+const useconds_t JOINT_ENABLE_SETTLE_US = 200000;
 
 const float STANDUP_STEP_DEG = 5.0f;	// largest per-joint change per ramp increment
 
