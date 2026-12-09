@@ -97,14 +97,12 @@ private:
 
 public:
 	// Class Member functions
-	// Sets up the servo; call Enable() to turn its output on and move it to initAngle
+	// initAngle is the first position the servo is sent to when its PWM is enabled
 	Motor(MMap* mmio, int nMonotrID, float initAngle = 0.0f);
-	void Enable(void);	// turn the PWM output on, then send initAngle
 	~Motor();
 	void Reset(void);
 	bool IsReady(void);
-	bool WaitReady(void);	// wait for the move to finish; false if it timed out
-	bool HasFault(void) { return no_ready_bit; }	// true once a move timed out
+	bool WaitReady(void);	// wait for the move to finish, with a timeout and a warning
 	float GetfAngle(void);
 	void SetSpeed(int Speed);
 	uint32_t GetSpeed(void);

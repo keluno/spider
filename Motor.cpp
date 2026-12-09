@@ -37,23 +37,12 @@ Motor::Motor(MMap* mio, int MonotrID, float initAngle)
 	mmio = mio;					// Memory map object for register access
 	no_ready_bit = false;
 	
-	// Only the period and the (slow) speed are set here. The angle is written in Enable(),
-	// AFTER the output is turned on: the FPGA ignores an angle written while the output is
-	// off, and the servo then never starts that move or reports ready (the reference code
-	// notes "The servo angle needs to be explicitly set to 0.0 to enable").
+	// Program period, slowest speed and the starting angle BEFORE enabling the PWM, so the
+	// first position the servo sees is initAngle (not 0 degrees followed by a second move)
 	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_TOTAL_DUR), PWM_PERIOD);
 	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ADJ_SPEED), motor_speed);
-}
-
-/**
- * Turn the PWM output on, then send the starting angle. The servo moves to it from the
- * last angle the FPGA was given (normally the flat pose the previous run ended in) at
- * the slow default speed.
- */
-void Motor::Enable(void)
-{
-	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ABORT), 0);	// output on
 	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_HIGH_DUR), AngleToDuty(motor_angle));
+	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ABORT), 0);	// wake up mode
 }
 
 /**
@@ -95,8 +84,9 @@ bool Motor::WaitReady(void)
 	while (!IsReady()) {
 		if (waited >= READY_TIMEOUT_US) {
 			int status = mmio->RegisterRead(szPWM_Base[m_nMotorID] + REG_ADJ_STATUS);
-			cout << "ERROR: motor " << m_nMotorID << " never reported ready (status register = 0x"
-			     << hex << status << dec << ")." << endl;
+			cout << "WARNING: motor " << m_nMotorID << " never reported ready (status register = 0x"
+			     << hex << status << dec << "). Check the 12 V servo power, the motor's cable, and"
+			     << " that the FPGA was programmed at boot. No longer waiting on this motor." << endl;
 			no_ready_bit = true;
 			return false;
 		}

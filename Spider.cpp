@@ -27,7 +27,7 @@ static const float HIP_SPREAD   = 20.0f;	// front legs angled back, back legs fo
 static const float HIP_SWING    = 20.0f;	// hip travel each side of neutral
 
 static const int        LEG_SPEED      = 60;		// 0-100
-static const useconds_t LEG_SETTLE_US  = 1000000;	// time for the legs to reach the flat pose
+static const useconds_t LEG_ENABLE_US  = 1000000;	// pause after enabling each leg
 static const float      STANDUP_STEP   = 5.0f;		// degrees per stand-up increment
 
 // Project 4.1: the spider rests on its body with its legs extended flat, then bends
@@ -105,14 +105,6 @@ void Spider::WaitReady(void)
 	}
 }
 
-bool Spider::HasFault(void)
-{
-	for (int i = 0; i < LEG_NUM; i++) {
-		if (m_szLeg[i] && m_szLeg[i]->HasFault()) return true;
-	}
-	return false;
-}
-
 float Spider::HipNeutral(int leg)
 {
 	if (leg == LEG_RF || leg == LEG_LF) return -HIP_SPREAD;
@@ -121,32 +113,29 @@ float Spider::HipNeutral(int leg)
 }
 
 /**
- * Project 4.1, step 1, from whatever position the spider is in. The servos cannot report
- * where they are, so all 18 are switched on together and sent to the flat INIT pose
- * (output on first, then the angle; see Motor::Enable). Every leg moves at the same time
- * and at the same slow speed, so nothing can tip the body over: whether it was standing,
- * lying flat or folded up, it settles evenly onto its belly with the legs extended.
+ * Project 4.1, step 1: switch the legs on one at a time, each straight to the flat INIT
+ * pose, with a pause between legs so the 18 servos do not all start at the same instant.
+ * The order alternates sides (right middle, left middle, right front, left front, ...),
+ * so the body never has one whole side flat while the other side still props it up.
  */
 void Spider::Init(void)
 {
-	cout << "Enabling all legs" << endl;
-	for (int i = 0; i < LEG_NUM; i++) {
+	static const int ORDER[LEG_NUM] = { LEG_RM, LEG_LM, LEG_RF, LEG_LF, LEG_RB, LEG_LB };
+
+	for (int n = 0; n < LEG_NUM; n++) {
+		int i = ORDER[n];
 		int hip = i * 3;
+		cout << "Enabling " << LEG_NAME[i] << " leg (motors " << hip << "-" << hip + 2 << ")" << endl;
 		m_szLeg[i] = new SpiderLeg(m_mmio, hip, hip + 1, hip + 2,
 		                           HipNeutral(i), INIT_KNEE, INIT_ANKLE);
 		m_hipOffset[i] = 0.0f;
-	}
-	for (int i = 0; i < LEG_NUM; i++) {
-		m_szLeg[i]->Enable();
-	}
-	for (int i = 0; i < LEG_NUM; i++) {
 		for (int j = 0; j < SpiderLeg::JOINT_NUM; j++) {
 			m_szLeg[i]->SetSpeed((SpiderLeg::JOINT_ID)j, LEG_SPEED);
 		}
+		usleep(LEG_ENABLE_US);
+		cout << "  " << LEG_NAME[i] << " leg ready" << endl;
 	}
-	usleep(LEG_SETTLE_US);	// servos are open loop: give them time to physically arrive
 	WaitReady();
-	cout << "  all legs flat" << endl;
 }
 
 /**
