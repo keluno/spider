@@ -9,6 +9,7 @@
  *   a   turn left
  *   d   turn right
  *   r   reset to Stand() (no power cycle needed)
+ *   t   test each leg: lift and lower one at a time (also runs once after Standup)
  *   p   walk a square (demo path); any key or Ctrl-C stops it after the current move
  *   q   stand and quit (Ctrl-C also quits cleanly)
  *   Start-up: any key (robot held, legs anywhere) = Init, any key (robot on its belly) = Standup
@@ -37,6 +38,7 @@ static const char KEY_RIGHT    = 'd';
 static const char KEY_RESET    = 'r';
 static const char KEY_QUIT     = 'q';
 static const char KEY_PATH     = 'p';
+static const char KEY_TEST     = 't';
 static const char KEY_NONE     = 0;		// returned when the read was interrupted (Ctrl-C)
 
 /* ---------- terminal: single keypress, no echo ---------- */
@@ -165,15 +167,20 @@ int main() {
 	if (readKey() == KEY_NONE) { shutdown(body, m_map); return 0; }
 	cout << "Standing up..." << endl;
 	body->Standup();
+	cout << "Testing each leg..." << endl;
+	body->TestLegs();
 
 	keyboardFlush();
-	cout << "w fwd, s back, a left, d right, p square, r reset to Stand, q quit." << endl;
+	cout << "w fwd, s back, a left, d right, t test legs, p square, r reset to Stand, q quit." << endl;
 	int steps = 0;
 	while (!g_quit) {
 		char key = readKey();
 		if (key == KEY_NONE || key == KEY_QUIT) break;
 
-		if (key == KEY_PATH) {
+		if (key == KEY_TEST) {
+			cout << "Testing each leg..." << endl;
+			body->TestLegs();
+		} else if (key == KEY_PATH) {
 			walkSquare(body);
 		} else if (key == KEY_RESET) {
 			cout << "Reset: Stand" << endl;

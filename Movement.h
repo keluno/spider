@@ -136,6 +136,7 @@ public:
 	// Setup / pose
 	void Init(void);					// create + enable all 18 servos at the flat init pose
 	void Standup(void);					// flat pose -> knees up -> ankles down to stance
+	void TestLegs(void);				// lift and lower each leg in turn (project 4.1)
 	void Stand(void);					// all legs to the stance pose
 	void SetSpeed(int speed);			// 0-100, applied to all 18 joints
 	int  GetSpeed(void);

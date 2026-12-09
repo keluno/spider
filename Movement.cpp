@@ -155,6 +155,26 @@ void Movement::Standup(void) {
 	rampAllLegs(STANCE_KNEE, STANCE_ANKLE);
 }
 
+/**
+ * Project 4.1: after standing, lift each leg and set it back down, one at a time.
+ * Uses the gait's swing pose, so the other five legs hold the body the whole time.
+ */
+void Movement::TestLegs(void) {
+	if (!m_initialized) return;
+	static const char *LEG_NAME[LEG_NUM] = {
+		"right front", "right middle", "right back", "left front", "left middle", "left back"
+	};
+	for (int i = 0; i < LEG_NUM; i++) {
+		cout << "  testing " << LEG_NAME[i] << endl;
+		m_legs[i]->MoveJoint(SpiderLeg::Knee,  STANCE_KNEE  + LIFT_KNEE);
+		m_legs[i]->MoveJoint(SpiderLeg::Ankle, STANCE_ANKLE + LIFT_ANKLE);
+		WaitUntilReady();
+		m_legs[i]->MoveJoint(SpiderLeg::Knee,  STANCE_KNEE);
+		m_legs[i]->MoveJoint(SpiderLeg::Ankle, STANCE_ANKLE);
+		WaitUntilReady();
+	}
+}
+
 SpiderLeg *Movement::GetLeg(LEG_ID leg) {
 	return (leg >= 0 && leg < LEG_NUM) ? m_legs[leg] : 0;
 }

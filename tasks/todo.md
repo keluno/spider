@@ -16,6 +16,8 @@ Branch: `movement`. Start-up (from `walk`), keyboard controls and square demo ar
 - [ ] Standup: knees rise to 30 first (feet should stay off the floor), then ankles fold down and lift the body. Check the feet don't touch during step 1 and the body comes up level in step 2
 - [ ] Optional: test whether the HIGH_DUR register reads back the last duty cycle. If it does, Init could start each servo there instead of jumping
 
+- [ ] Leg test (runs after Standup, or press `t`): each leg lifts and drops in turn, body stays level
+
 ## Gait
 - [ ] Check the hip sign: run Stand and look at a front leg
   - points forward -> fix only the "positive = forward" comment in Movement.h
