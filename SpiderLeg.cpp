@@ -59,6 +59,15 @@ bool SpiderLeg::IsReady(void){
 }
 
 /**
+ *  Turn on the PWM outputs of the 3 joints
+ */
+void SpiderLeg::Enable(void){
+	for (int i = 0; i < JOINT_NUM; i++) {
+		m_szMotor[i]->Enable();
+	}
+}
+
+/**
  *  Wait for all 3 joints to finish (each with a timeout, see Motor::WaitReady)
  */
 void SpiderLeg::WaitReady(void){

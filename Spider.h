@@ -45,6 +45,7 @@ public:
 	void FollowPath(void);	// walk a square and stop
 
 	void Reset(void);		// recenter every hip without dragging any foot
+	void Sitdown(void);		// reverse of Standup: lower the body and lay the legs flat
 
 private:
 	MMap      *m_mmio;

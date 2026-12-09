@@ -37,12 +37,34 @@ Motor::Motor(MMap* mio, int MonotrID, float initAngle)
 	mmio = mio;					// Memory map object for register access
 	no_ready_bit = false;
 	
-	// Program period, slowest speed and the starting angle BEFORE enabling the PWM, so the
-	// first position the servo sees is initAngle (not 0 degrees followed by a second move)
+	// The FPGA remembers the last duty cycle from the previous run (usually the standing
+	// pose) and ramps from it to any new target. If the output were turned on now, the
+	// servo would first jump to that old pose. So with the output OFF, move the FPGA's
+	// duty cycle to initAngle at the fastest delay; Enable() then turns the output on.
+	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ABORT), 1);	// output off
 	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_TOTAL_DUR), PWM_PERIOD);
-	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ADJ_SPEED), motor_speed);
+	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ADJ_SPEED), DELAY_MIN);
 	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_HIGH_DUR), AngleToDuty(motor_angle));
-	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ABORT), 0);	// wake up mode
+}
+
+/**
+ * Turn the PWM output on. Waits (silently, at most ~2.5 s, the longest ramp at the
+ * fastest delay) for the FPGA to reach the starting duty cycle first, so the very first
+ * pulse the servo receives is initAngle. Then restores the slow default speed.
+ */
+void Motor::Enable(void)
+{
+	// If one servo's ramp never finished while its output was off, the FPGA does not ramp
+	// while off; skip the wait for the rest so start-up does not take 18 x 2.5 s.
+	static bool rampsWhileOff = true;
+	useconds_t waited = 0;
+	while (rampsWhileOff && !IsReady()) {
+		if (waited >= 2500000) { rampsWhileOff = false; break; }
+		usleep(READY_POLL_US);
+		waited += READY_POLL_US;
+	}
+	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ADJ_SPEED), motor_speed);
+	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ABORT), 0);	// output on
 }
 
 /**

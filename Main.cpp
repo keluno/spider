@@ -54,7 +54,8 @@ int main(int argc, char *argv[])
 		}
 	}
 
-	spider->Reset();
+	cout << "Sitting down" << endl;
+	spider->Sitdown();
 
 	delete spider;
 	delete m_map;

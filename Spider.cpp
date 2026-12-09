@@ -139,9 +139,18 @@ float Spider::HipNeutral(int leg)
  * Legs are enabled in left/right mirror pairs (middle, then front, then back), so
  * both sides of the body always drop or rise together and the spider stays level.
  * Enabling all 18 servos at once is avoided so they do not all jump at the same instant.
+ * All servos are first prepared at the INIT pose with their outputs off (see the Motor
+ * constructor), so no leg jumps to the previous run's standing pose and pushes down.
  */
 void Spider::Init(void)
 {
+	for (int i = 0; i < LEG_NUM; i++) {
+		int hip = i * 3;
+		m_szLeg[i] = new SpiderLeg(m_mmio, hip, hip + 1, hip + 2,
+		                           HipNeutral(i), INIT_KNEE, INIT_ANKLE);
+		m_hipOffset[i] = 0.0f;
+	}
+
 	static const int PAIRS[3][2] = {
 		{ LEG_RM, LEG_LM },
 		{ LEG_RF, LEG_LF },
@@ -153,9 +162,7 @@ void Spider::Init(void)
 			int i = PAIRS[p][s];
 			int hip = i * 3;
 			cout << "Enabling " << LEG_NAME[i] << " leg (motors " << hip << "-" << hip + 2 << ")" << endl;
-			m_szLeg[i] = new SpiderLeg(m_mmio, hip, hip + 1, hip + 2,
-			                           HipNeutral(i), INIT_KNEE, INIT_ANKLE);
-			m_hipOffset[i] = 0.0f;
+			m_szLeg[i]->Enable();
 		}
 		for (int s = 0; s < 2; s++) {
 			int i = PAIRS[p][s];
@@ -259,6 +266,51 @@ void Spider::Standup(void)
 		SetTripodFeet((TRIPOD_ID)t, false);
 		WaitReady();
 	}
+}
+
+/**
+ * Reverse of Standup(), run before the program exits. Leaving every servo at the flat
+ * INIT pose means the FPGA remembers that pose, so the next run starts from the same
+ * position the legs are physically in.
+ *  1. Recenter the hips, then step each tripod out to the wide stance.
+ *  2. Lower the body straight down (feet stay in place) until it rests on the floor.
+ *  3. Lift the lower legs up and out, then lower the knees so the legs lie flat.
+ */
+void Spider::Sitdown(void)
+{
+	Reset();
+
+	float placeX, placeZ, stanceX, stanceZ, wideKnee, wideAnkle;
+	footPosition(PLACE_KNEE, PLACE_ANKLE, placeX, placeZ);
+	footPosition(STANCE_KNEE, STANCE_ANKLE, stanceX, stanceZ);
+	legAngles(placeX, stanceZ, wideKnee, wideAnkle);
+
+	cout << "  Stepping legs out..." << endl;
+	for (int t = 0; t < TRIPOD_NUM; t++) {
+		for (int k = 0; k < 3; k++) m_szLeg[TRIPOD_LEGS[t][k]]->MoveJoint(SpiderLeg::Knee, TUCK_KNEE);
+		WaitReady();
+		for (int k = 0; k < 3; k++) m_szLeg[TRIPOD_LEGS[t][k]]->MoveJoint(SpiderLeg::Ankle, wideAnkle);
+		WaitReady();
+		for (int k = 0; k < 3; k++) m_szLeg[TRIPOD_LEGS[t][k]]->MoveJoint(SpiderLeg::Knee, wideKnee);
+		WaitReady();
+	}
+
+	cout << "  Lowering body..." << endl;
+	int increments = (int)ceilf(fabsf(placeZ - stanceZ) / LIFT_STEP_CM);
+	for (int n = 1; n <= increments; n++) {
+		float z = stanceZ + (placeZ - stanceZ) * (float)n / (float)increments;
+		float knee, ankle;
+		legAngles(placeX, z, knee, ankle);
+		for (int i = 0; i < LEG_NUM; i++) {
+			m_szLeg[i]->MoveJoint(SpiderLeg::Knee,  knee);
+			m_szLeg[i]->MoveJoint(SpiderLeg::Ankle, ankle);
+		}
+		WaitReady();
+	}
+
+	cout << "  Laying legs flat..." << endl;
+	RampAllLegs(PLACE_KNEE, INIT_ANKLE + (PLACE_KNEE - INIT_KNEE));
+	RampAllLegs(INIT_KNEE, INIT_ANKLE);
 }
 
 /**

@@ -97,8 +97,9 @@ private:
 
 public:
 	// Class Member functions
-	// initAngle is the first position the servo is sent to when its PWM is enabled
+	// Prepares the servo at initAngle with its PWM output still OFF; call Enable() to start it
 	Motor(MMap* mmio, int nMonotrID, float initAngle = 0.0f);
+	void Enable(void);	// turn the PWM output on; the first pulse is initAngle
 	~Motor();
 	void Reset(void);
 	bool IsReady(void);
