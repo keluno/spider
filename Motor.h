@@ -89,27 +89,20 @@ private:
 	float motor_angle;
 	//The current effective operating speed.
 	uint32_t motor_speed;
-	// Set once this servo failed to report ready in time; it is then no longer waited on
-	bool no_ready_bit;
 	
 	// Memory map object for register access
 	MMap* mmio;
 
 public:
 	// Class Member functions
-	// initAngle is the first position the servo is sent to when its PWM is enabled
-	Motor(MMap* mmio, int nMonotrID, float initAngle = 0.0f);
+	Motor(MMap* mmio, int nMonotrID);
 	~Motor();
 	void Reset(void);
 	bool IsReady(void);
-	bool WaitReady(void);	// wait for the move to finish, with a timeout and a warning
 	float GetfAngle(void);
 	void SetSpeed(int Speed);
 	uint32_t GetSpeed(void);
 	void Move(float fAngle);
-
-private:
-	uint32_t AngleToDuty(float fAngle);
 };
 
 #endif /* CMOTOR_H_ */

@@ -89,24 +89,6 @@ const float JOYSTICK_DEADZONE =  0.15f;	// |value| below this is treated as 0
 const float DEG_PER_TURN_STEP = 15.0f;
 const float ROTATE_TOLERANCE  = 5.0f;	// matches rotate_to's 5-degree window
 
-/* ---------- Demo path (lab demonstration) ---------- */
-
-// Square: SQUARE_SIDES x (SQUARE_SIDE_STEPS forward cycles, then Rotate(SQUARE_TURN_DEG)).
-// Turn accuracy depends on DEG_PER_TURN_STEP above; calibrate that first.
-const int   SQUARE_SIDES      = 4;
-const int   SQUARE_SIDE_STEPS = 5;		// forward gait cycles per side
-const float SQUARE_TURN_DEG   = 90.0f;	// + = clockwise, so the square goes to the right
-
-/* ---------- Initialization / stand-up ---------- */
-
-// Init pose: legs extended flat (robot held, then set on its belly), as in project 4.1.
-// Knee 0 + ankle -80 is nearly straight out, 10 degrees short of the servo limit.
-const float INIT_KNEE  = 0.0f;
-const float INIT_ANKLE = -80.0f;
-const useconds_t INIT_SETTLE_US = 1000000;	// time for the legs to reach the flat pose
-
-const float STANDUP_STEP_DEG = 5.0f;	// largest per-joint change per ramp increment
-
 /* ---------- Timing ---------- */
 
 const useconds_t MOVE_POLL_US = 1000;	// 1 ms between IsReady checks
@@ -118,28 +100,21 @@ class Movement {
 private:
 	SpiderLeg *m_legs[LEG_NUM];
 	int m_speed;
-	MMap *m_mmio;			// legs are created from it in Init()
-	bool m_initialized;		// true once Init() has enabled every servo
 
 	void moveTripodHips(const LEG_ID group[TRIPOD_SIZE], const float hip[LEG_NUM]);
 	void liftTripod(const LEG_ID group[TRIPOD_SIZE]);
 	void lowerTripod(const LEG_ID group[TRIPOD_SIZE]);
 	void tripodCycle(const float stride[LEG_NUM]);
-	void rampTo(const float target[LEG_NUM][SpiderLeg::JOINT_NUM]);
-	void rampAllLegs(float knee, float ankle);
 
 public:
 	Movement(MMap *mmio);
 	~Movement();
 
 	// Setup / pose
-	void Init(void);					// create + enable all 18 servos at the flat init pose
-	void Standup(void);					// flat pose -> knees up -> ankles down to stance
-	void TestLegs(void);				// lift and lower each leg in turn (project 4.1)
 	void Stand(void);					// all legs to the stance pose
 	void SetSpeed(int speed);			// 0-100, applied to all 18 joints
 	int  GetSpeed(void);
-	void WaitUntilReady(void);			// block until every joint is idle (per-motor timeout)
+	void WaitUntilReady(void);			// block until every joint is idle
 	bool IsReady(void);
 
 	// Motion primitives (each is one full tripod cycle, blocking)

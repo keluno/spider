@@ -31,15 +31,12 @@ private:
 	Motor *m_szMotor[JOINT_NUM];	// Array of 3 joints
 
 public:
-	// The three angles are where each joint starts when its PWM is enabled
-	SpiderLeg(MMap* mmio, int Joint0_MotorID,int Joint1_MotorID,int Joint2_MotorID,
-	          float hipInit = 0.0f, float kneeInit = 0.0f, float ankleInit = 0.0f);
+	SpiderLeg(MMap* mmio, int Joint0_MotorID,int Joint1_MotorID,int Joint2_MotorID);
 	~SpiderLeg();
 
 	void Reset(void);
 	void MoveJoint(JOINT_ID JointID, float fAngle);
 	bool IsReady(void);
-	void WaitReady(void);
 	float GetfAngle(JOINT_ID JointID);
 	void SetSpeed(JOINT_ID JointID,int Speed);
 	uint32_t GetSpeed(JOINT_ID JointID);

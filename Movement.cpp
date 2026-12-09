@@ -9,27 +9,23 @@
  */
 
 #include <math.h>
-#include <iostream>
 #include "Movement.h"
 #include "SpiderUtils.h"
 
-using namespace std;
-
 /* ---------- construction ---------- */
 
-// Touches no hardware: creating a Motor enables its PWM, so the legs are created in Init()
 Movement::Movement(MMap *mmio) {
 	for (int i = 0; i < LEG_NUM; i++) {
-		m_legs[i] = 0;
+		int hipID = i * JOINTS_PER_LEG;
+		m_legs[i] = new SpiderLeg(mmio, hipID, hipID + 1, hipID + 2);
 	}
-	m_mmio = mmio;
-	m_initialized = false;
 	m_speed = MOVE_SPEED_DEFAULT;
+	SetSpeed(m_speed);
 }
 
 Movement::~Movement() {
 	for (int i = 0; i < LEG_NUM; i++) {
-		delete m_legs[i];	// Motor destructor disables the PWM
+		delete m_legs[i];
 	}
 }
 
@@ -38,7 +34,6 @@ Movement::~Movement() {
 void Movement::SetSpeed(int speed) {
 	m_speed = speed;
 	for (int i = 0; i < LEG_NUM; i++) {
-		if (!m_legs[i]) continue;		// applied in Init() instead
 		for (int j = 0; j < SpiderLeg::JOINT_NUM; j++) {
 			m_legs[i]->SetSpeed((SpiderLeg::JOINT_ID)j, speed);
 		}
@@ -51,128 +46,24 @@ int Movement::GetSpeed(void) {
 
 bool Movement::IsReady(void) {
 	for (int i = 0; i < LEG_NUM; i++) {
-		if (m_legs[i] && !m_legs[i]->IsReady()) return false;
+		if (!m_legs[i]->IsReady()) return false;
 	}
 	return true;
 }
 
-// Each motor waits with its own timeout (Motor::WaitReady); one that never reports
-// ready prints a warning naming it and is no longer waited on
 void Movement::WaitUntilReady(void) {
-	for (int i = 0; i < LEG_NUM; i++) {
-		if (m_legs[i]) m_legs[i]->WaitReady();
+	while (!IsReady()) {
+		usleep(MOVE_POLL_US);
 	}
 }
 
 void Movement::Stand(void) {
-	if (!m_initialized) return;
 	for (int i = 0; i < LEG_NUM; i++) {
 		m_legs[i]->MoveJoint(SpiderLeg::Hip,   stanceHip(i));
 		m_legs[i]->MoveJoint(SpiderLeg::Knee,  STANCE_KNEE);
 		m_legs[i]->MoveJoint(SpiderLeg::Ankle, STANCE_ANKLE);
 	}
 	WaitUntilReady();
-}
-
-/* ---------- initialization / stand-up ---------- */
-
-/**
- * Enable all six legs at once with every joint at the extended INIT_* pose (project 4.1:
- * extend the legs horizontally, then bend them to stand). Works from any leg position:
- * the servos cannot report where they are, so each one jumps to its INIT_* angle at its
- * own speed. The operator holds the robot, so the jump carries no load. Every later move
- * starts from this known pose. Hips start at their stance angle so the legs never
- * swivel while carrying weight.
- */
-void Movement::Init(void) {
-	if (m_initialized) return;
-	for (int i = 0; i < LEG_NUM; i++) {
-		int hipID = i * JOINTS_PER_LEG;
-		m_legs[i] = new SpiderLeg(m_mmio, hipID, hipID + 1, hipID + 2,
-		                          stanceHip(i), INIT_KNEE, INIT_ANKLE);
-	}
-	SetSpeed(m_speed);
-	usleep(INIT_SETTLE_US);		// servos are open loop: give them time to physically arrive
-	WaitUntilReady();
-	m_initialized = true;
-}
-
-/**
- * Move every joint from where it is now to target[][], all arriving at the same
- * time, in increments of at most STANDUP_STEP_DEG degrees.
- */
-void Movement::rampTo(const float target[LEG_NUM][SpiderLeg::JOINT_NUM]) {
-	float start[LEG_NUM][SpiderLeg::JOINT_NUM];
-	float largest = 0.0f;
-	for (int i = 0; i < LEG_NUM; i++) {
-		for (int j = 0; j < SpiderLeg::JOINT_NUM; j++) {
-			start[i][j] = m_legs[i]->GetfAngle((SpiderLeg::JOINT_ID)j);
-			largest = fmaxf(largest, fabsf(target[i][j] - start[i][j]));
-		}
-	}
-
-	int increments = (int)ceilf(largest / STANDUP_STEP_DEG);
-	for (int n = 1; n <= increments; n++) {
-		float t = (float)n / (float)increments;
-		for (int i = 0; i < LEG_NUM; i++) {
-			for (int j = 0; j < SpiderLeg::JOINT_NUM; j++) {
-				m_legs[i]->MoveJoint((SpiderLeg::JOINT_ID)j, lerpf(start[i][j], target[i][j], t));
-			}
-		}
-		WaitUntilReady();
-	}
-}
-
-// Ramp every leg's knee and ankle to the same angles, hips at stance
-void Movement::rampAllLegs(float knee, float ankle) {
-	float target[LEG_NUM][SpiderLeg::JOINT_NUM];
-	for (int i = 0; i < LEG_NUM; i++) {
-		target[i][SpiderLeg::Hip]   = stanceHip(i);
-		target[i][SpiderLeg::Knee]  = knee;
-		target[i][SpiderLeg::Ankle] = ankle;
-	}
-	rampTo(target);
-}
-
-/**
- * Stand up from the flat init pose, with the robot resting on its belly. Two ramps,
- * every leg together, in STANDUP_STEP_DEG increments (hips stay at stance throughout):
- *  1. knees up to STANCE_KNEE. The lower legs still point outward, so the feet stay
- *     off the floor and nothing carries weight.
- *  2. ankles fold down to STANCE_ANKLE. The feet swing down onto the floor and push
- *     the body up into the stance.
- */
-void Movement::Standup(void) {
-	if (!m_initialized) {
-		cout << "Standup: call Init() first" << endl;
-		return;
-	}
-
-	cout << "  Raising knees..." << endl;
-	rampAllLegs(STANCE_KNEE, m_legs[0]->GetfAngle(SpiderLeg::Ankle));
-
-	cout << "  Folding ankles down..." << endl;
-	rampAllLegs(STANCE_KNEE, STANCE_ANKLE);
-}
-
-/**
- * Project 4.1: after standing, lift each leg and set it back down, one at a time.
- * Uses the gait's swing pose, so the other five legs hold the body the whole time.
- */
-void Movement::TestLegs(void) {
-	if (!m_initialized) return;
-	static const char *LEG_NAME[LEG_NUM] = {
-		"right front", "right middle", "right back", "left front", "left middle", "left back"
-	};
-	for (int i = 0; i < LEG_NUM; i++) {
-		cout << "  testing " << LEG_NAME[i] << endl;
-		m_legs[i]->MoveJoint(SpiderLeg::Knee,  STANCE_KNEE  + LIFT_KNEE);
-		m_legs[i]->MoveJoint(SpiderLeg::Ankle, STANCE_ANKLE + LIFT_ANKLE);
-		WaitUntilReady();
-		m_legs[i]->MoveJoint(SpiderLeg::Knee,  STANCE_KNEE);
-		m_legs[i]->MoveJoint(SpiderLeg::Ankle, STANCE_ANKLE);
-		WaitUntilReady();
-	}
 }
 
 SpiderLeg *Movement::GetLeg(LEG_ID leg) {
@@ -232,8 +123,6 @@ void Movement::tripodCycle(const float stride[LEG_NUM]) {
 void Movement::Step(float x, float y) {
 	x = applyDeadzone(clampf(x, JOYSTICK_MIN, JOYSTICK_MAX), JOYSTICK_DEADZONE);
 	y = applyDeadzone(clampf(y, JOYSTICK_MIN, JOYSTICK_MAX), JOYSTICK_DEADZONE);
-
-	if (!m_initialized) return;		// no legs until Init()
 
 	if (x == 0.0f && y == 0.0f) {
 		Stand();
