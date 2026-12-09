@@ -70,10 +70,22 @@ void SpiderLeg::Enable(void){
 /**
  *  Wait for all 3 joints to finish (each with a timeout, see Motor::WaitReady)
  */
-void SpiderLeg::WaitReady(void){
+bool SpiderLeg::WaitReady(void){
+	bool ok = true;
 	for (int i = 0; i < JOINT_NUM; i++) {
-		m_szMotor[i]->WaitReady();
+		if (!m_szMotor[i]->WaitReady()) ok = false;
 	}
+	return ok;
+}
+
+/**
+ *  True if any joint of this leg has stopped responding
+ */
+bool SpiderLeg::HasFault(void){
+	for (int i = 0; i < JOINT_NUM; i++) {
+		if (m_szMotor[i]->HasFault()) return true;
+	}
+	return false;
 }
 
 /**

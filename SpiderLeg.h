@@ -39,7 +39,8 @@ public:
 	void Reset(void);
 	void MoveJoint(JOINT_ID JointID, float fAngle);
 	bool IsReady(void);
-	void WaitReady(void);
+	bool WaitReady(void);	// false if any joint timed out
+	bool HasFault(void);
 	void Enable(void);	// turn on the 3 servos' PWM outputs
 	float GetfAngle(JOINT_ID JointID);
 	void SetSpeed(JOINT_ID JointID,int Speed);

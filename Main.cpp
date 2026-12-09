@@ -26,16 +26,27 @@ int main(int argc, char *argv[])
 	MMap *m_map = new MMap();
 	Spider *spider = new Spider(m_map);
 
+	// If a servo stops responding, stop instead of carrying on with stuck legs.
+	// Deleting the Spider turns every servo output off.
+	bool fault = false;
+
 	cout << "Spider Init" << endl;
 	spider->Init();
+	fault = spider->HasFault();
 
-	cout << "Spider Standup" << endl;
-	spider->Standup();
+	if (!fault) {
+		cout << "Spider Standup" << endl;
+		spider->Standup();
+		fault = spider->HasFault();
+	}
 
-	cout << "Spider TestLegs" << endl;
-	spider->TestLegs();
+	if (!fault) {
+		cout << "Spider TestLegs" << endl;
+		spider->TestLegs();
+		fault = spider->HasFault();
+	}
 
-	bool done = false;
+	bool done = fault;
 	while (!done) {
 		char cmd;
 		cout << "Enter command (f=forward, b=back, l=left, r=right, p=path, s=stop): ";
@@ -50,13 +61,22 @@ int main(int argc, char *argv[])
 			case 's': cout << "CMD_STOP"     << endl; done = true;            break;
 			default:  cout << "UNKNOWN COMMAND" << endl;                      break;
 		}
+		if (spider->HasFault()) {
+			fault = true;
+			done = true;
+		}
 	}
 
-	cout << "Sitting down" << endl;
-	spider->Sitdown();
+	if (fault) {
+		cout << "STOPPING: a servo stopped responding (see the ERROR above), so the legs may be" << endl;
+		cout << "in the wrong position. Turn the 12 V power off and on, then run the program again." << endl;
+	} else {
+		cout << "Sitting down" << endl;
+		spider->Sitdown();
+	}
 
 	delete spider;
 	delete m_map;
 	cout << "Terminating..." << endl;
-	return 0;
+	return fault ? 1 : 0;
 }

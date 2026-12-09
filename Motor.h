@@ -103,7 +103,8 @@ public:
 	~Motor();
 	void Reset(void);
 	bool IsReady(void);
-	bool WaitReady(void);	// wait for the move to finish, with a timeout and a warning
+	bool WaitReady(void);	// wait for the move to finish; false if it timed out
+	bool HasFault(void) { return no_ready_bit; }	// true once a move timed out
 	float GetfAngle(void);
 	void SetSpeed(int Speed);
 	uint32_t GetSpeed(void);
