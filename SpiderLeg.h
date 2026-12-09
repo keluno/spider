@@ -36,6 +36,7 @@ public:
 
 	void Reset(void);
 	void MoveJoint(JOINT_ID JointID, float fAngle);
+	void EnableJoint(JOINT_ID JointID, float fAngle);	// start a joint's PWM at fAngle
 	bool IsReady(void);
 	float GetfAngle(JOINT_ID JointID);
 	void SetSpeed(JOINT_ID JointID,int Speed);

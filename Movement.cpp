@@ -9,8 +9,11 @@
  */
 
 #include <math.h>
+#include <iostream>
 #include "Movement.h"
 #include "SpiderUtils.h"
+
+using namespace std;
 
 /* ---------- construction ---------- */
 
@@ -19,8 +22,9 @@ Movement::Movement(MMap *mmio) {
 		int hipID = i * JOINTS_PER_LEG;
 		m_legs[i] = new SpiderLeg(mmio, hipID, hipID + 1, hipID + 2);
 	}
+	m_initialized = false;
 	m_speed = MOVE_SPEED_DEFAULT;
-	SetSpeed(m_speed);
+	SetSpeed(m_speed);	// only writes the delay register: servos stay disabled until Init()
 }
 
 Movement::~Movement() {
@@ -51,10 +55,16 @@ bool Movement::IsReady(void) {
 	return true;
 }
 
-void Movement::WaitUntilReady(void) {
+bool Movement::WaitUntilReady(void) {
+	uint64_t start = nowMicros();
 	while (!IsReady()) {
+		if (timedOut(start, MOVE_READY_TIMEOUT_US)) {
+			cout << "Movement: joints not ready after timeout" << endl;
+			return false;
+		}
 		usleep(MOVE_POLL_US);
 	}
+	return true;
 }
 
 void Movement::Stand(void) {
@@ -64,6 +74,93 @@ void Movement::Stand(void) {
 		m_legs[i]->MoveJoint(SpiderLeg::Ankle, STANCE_ANKLE);
 	}
 	WaitUntilReady();
+}
+
+/* ---------- initialization / stand-up ---------- */
+
+/**
+ * Enable all 18 servos while the operator holds the robot. The servos' real
+ * positions are unknown until they receive a pulse, so each joint is enabled on
+ * its own, with a pause, to keep any jump to one joint at a time. Per leg the knee
+ * goes first (folding the leg up, away from its neighbours), then the ankle, then
+ * the hip swivels the already-folded leg.
+ */
+bool Movement::Init(void) {
+	const SpiderLeg::JOINT_ID order[SpiderLeg::JOINT_NUM] =
+		{ SpiderLeg::Knee, SpiderLeg::Ankle, SpiderLeg::Hip };
+
+	for (int i = 0; i < LEG_NUM; i++) {
+		for (int j = 0; j < SpiderLeg::JOINT_NUM; j++) {
+			float angle = (order[j] == SpiderLeg::Hip)  ? stanceHip(i)
+			            : (order[j] == SpiderLeg::Knee) ? INIT_KNEE
+			            :                                 INIT_ANKLE;
+			m_legs[i]->EnableJoint(order[j], angle);
+			sleepMs(INIT_ENABLE_GAP_MS);
+		}
+	}
+	m_initialized = WaitUntilReady();
+	return m_initialized;
+}
+
+/**
+ * Move every joint from its current angle to target[][] in increments of at most
+ * STANDUP_STEP_DEG, all joints arriving together. Stops early on a timeout.
+ */
+bool Movement::rampTo(const float target[LEG_NUM][SpiderLeg::JOINT_NUM]) {
+	float start[LEG_NUM][SpiderLeg::JOINT_NUM];
+	float largest = 0.0f;
+	for (int i = 0; i < LEG_NUM; i++) {
+		for (int j = 0; j < SpiderLeg::JOINT_NUM; j++) {
+			start[i][j] = m_legs[i]->GetfAngle((SpiderLeg::JOINT_ID)j);
+			largest = fmaxf(largest, fabsf(target[i][j] - start[i][j]));
+		}
+	}
+
+	int increments = (int)ceilf(largest / STANDUP_STEP_DEG);
+	for (int n = 1; n <= increments; n++) {
+		float t = (float)n / (float)increments;
+		for (int i = 0; i < LEG_NUM; i++) {
+			for (int j = 0; j < SpiderLeg::JOINT_NUM; j++) {
+				m_legs[i]->MoveJoint((SpiderLeg::JOINT_ID)j, lerpf(start[i][j], target[i][j], t));
+			}
+		}
+		if (!WaitUntilReady()) return false;
+	}
+	return true;
+}
+
+/**
+ * Stand up from the init pose, with the robot set down on the floor.
+ *  1. hips to the stance angle (already there after Init, so normally no motion)
+ *  2. knees and ankles together down to the stance, pressing the feet into the
+ *     floor and lifting the body in STANDUP_STEP_DEG increments
+ * Runs at STANDUP_SPEED, then restores the walking speed.
+ */
+bool Movement::Standup(void) {
+	if (!m_initialized) {
+		cout << "Standup: call Init() first" << endl;
+		return false;
+	}
+
+	int walkSpeed = m_speed;
+	SetSpeed(STANDUP_SPEED);
+
+	float target[LEG_NUM][SpiderLeg::JOINT_NUM];
+	for (int i = 0; i < LEG_NUM; i++) {
+		target[i][SpiderLeg::Hip]   = stanceHip(i);
+		target[i][SpiderLeg::Knee]  = m_legs[i]->GetfAngle(SpiderLeg::Knee);
+		target[i][SpiderLeg::Ankle] = m_legs[i]->GetfAngle(SpiderLeg::Ankle);
+	}
+	bool ok = rampTo(target);		// 1. hips only
+
+	for (int i = 0; ok && i < LEG_NUM; i++) {
+		target[i][SpiderLeg::Knee]  = STANCE_KNEE;
+		target[i][SpiderLeg::Ankle] = STANCE_ANKLE;
+	}
+	if (ok) ok = rampTo(target);	// 2. knees and ankles
+
+	SetSpeed(walkSpeed);
+	return ok;
 }
 
 SpiderLeg *Movement::GetLeg(LEG_ID leg) {

@@ -56,6 +56,8 @@ const uint32_t szPWM_Base[] = {
 #define DELAY_MIN 		1000 	// Minimum delay = high speed
 #define DELAY_MAX 		1700 	// Maximum delay = low speed
 
+#define MOTOR_READY_TIMEOUT_US	3000000	// 3 s: longest wait for one servo's ready bit
+
 // Terasic Spider motor indices
 // R=Right, L=Left, F=Front, M=Middle, B=BACK
 const uint32_t RF_hip 		= 0;
@@ -92,6 +94,11 @@ private:
 	
 	// Memory map object for register access
 	MMap* mmio;
+	// False until Enable(): the constructor leaves the PWM output off
+	bool m_enabled;
+
+	void writeAngle(float fAngle);	// clamp, store, and write the duty cycle
+	bool waitReady(void);			// wait for IsReady(), false on timeout
 
 public:
 	// Class Member functions
@@ -103,6 +110,8 @@ public:
 	void SetSpeed(int Speed);
 	uint32_t GetSpeed(void);
 	void Move(float fAngle);
+	void Enable(float fAngle);		// start the PWM output at fAngle
+	bool IsEnabled(void);
 };
 
 #endif /* CMOTOR_H_ */

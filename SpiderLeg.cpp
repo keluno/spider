@@ -47,6 +47,14 @@ void SpiderLeg::MoveJoint(JOINT_ID JointID, float fAngle){
 }
 
 /**
+ * Start the specified joint's PWM output, commanded to the specified angle
+ */
+void SpiderLeg::EnableJoint(JOINT_ID JointID, float fAngle){
+	assert(JointID >= 0 && JointID < JOINT_NUM);
+	m_szMotor[JointID]->Enable(fAngle);
+}
+
+/**
  *  Check if all the joints on the Leg are ready
  */
 bool SpiderLeg::IsReady(void){
