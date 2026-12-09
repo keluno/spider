@@ -9,6 +9,7 @@
  *   a   turn left
  *   d   turn right
  *   r   reset to Stand() (no power cycle needed)
+ *   p   walk a square (demo path); any key or Ctrl-C stops it after the current move
  *   q   stand and quit (Ctrl-C also quits cleanly)
  *   Start-up: any key (robot held, legs anywhere) = Init, any key (robot on its belly) = Standup
  *
@@ -20,6 +21,7 @@
  */
 
 #include <iostream>
+#include <poll.h>
 #include <signal.h>
 #include <termios.h>
 #include <unistd.h>
@@ -34,6 +36,7 @@ static const char KEY_LEFT     = 'a';
 static const char KEY_RIGHT    = 'd';
 static const char KEY_RESET    = 'r';
 static const char KEY_QUIT     = 'q';
+static const char KEY_PATH     = 'p';
 static const char KEY_NONE     = 0;		// returned when the read was interrupted (Ctrl-C)
 
 /* ---------- terminal: single keypress, no echo ---------- */
@@ -75,6 +78,43 @@ static char readKey(void) {
 		return KEY_NONE;
 	}
 	return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;	// accept caps lock
+}
+
+// True if a key is waiting, without blocking (used to stop the demo path)
+static bool keyWaiting(void) {
+	struct pollfd p = { STDIN_FILENO, POLLIN, 0 };
+	return poll(&p, 1, 0) > 0 && (p.revents & POLLIN);
+}
+
+// Stop the demo path on Ctrl-C or any keypress (the key is consumed)
+static bool pathInterrupted(void) {
+	if (g_quit) return true;
+	if (keyWaiting()) {
+		readKey();
+		return true;
+	}
+	return false;
+}
+
+/**
+ * Demo: walk a square. Each side is SQUARE_SIDE_STEPS forward cycles, then a
+ * SQUARE_TURN_DEG turn in place. Checks for a stop between every move.
+ */
+static void walkSquare(Movement *body) {
+	cout << "Square: " << SQUARE_SIDES << " sides x " << SQUARE_SIDE_STEPS
+	     << " steps, any key stops" << endl;
+	keyboardFlush();
+	for (int side = 1; side <= SQUARE_SIDES; side++) {
+		for (int n = 0; n < SQUARE_SIDE_STEPS; n++) {
+			if (pathInterrupted()) { cout << "Square stopped" << endl; body->Stand(); return; }
+			body->StepForward();
+		}
+		if (pathInterrupted()) { cout << "Square stopped" << endl; body->Stand(); return; }
+		cout << "  side " << side << " done, turning" << endl;
+		body->Rotate(SQUARE_TURN_DEG);
+	}
+	body->Stand();
+	cout << "Square done" << endl;
 }
 
 // Key -> joystick-style (x, y) in [-1, 1]. Returns false for a non-movement key.
@@ -127,13 +167,15 @@ int main() {
 	body->Standup();
 
 	keyboardFlush();
-	cout << "w fwd, s back, a left, d right, r reset to Stand, q quit." << endl;
+	cout << "w fwd, s back, a left, d right, p square, r reset to Stand, q quit." << endl;
 	int steps = 0;
 	while (!g_quit) {
 		char key = readKey();
 		if (key == KEY_NONE || key == KEY_QUIT) break;
 
-		if (key == KEY_RESET) {
+		if (key == KEY_PATH) {
+			walkSquare(body);
+		} else if (key == KEY_RESET) {
 			cout << "Reset: Stand" << endl;
 			body->Stand();
 		} else {

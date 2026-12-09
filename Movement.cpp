@@ -15,31 +15,6 @@
 
 using namespace std;
 
-/* ---------- stand-up geometry (from the walk branch) ---------- */
-
-static const float DEG = PI_F / 180.0f;
-
-// Foot position relative to the knee shaft, in cm: x outward, z up.
-// Knee up is +; ankle 0 points the lower leg 90 degrees down from the upper leg and
-// + folds it further under, so the lower leg's angle is knee - 90 - ankle.
-static void footPosition(float knee, float ankle, float &x, float &z) {
-	float tibia = knee - 90.0f - ankle;
-	x = FEMUR_CM * cosf(knee * DEG) + TIBIA_CM * cosf(tibia * DEG);
-	z = FEMUR_CM * sinf(knee * DEG) + TIBIA_CM * sinf(tibia * DEG);
-}
-
-// Inverse of footPosition(): knee and ankle angles that put the foot at (x, z),
-// choosing the knee-up solution (the spider posture)
-static void legAngles(float x, float z, float &knee, float &ankle) {
-	float d = sqrtf(x * x + z * z);
-	float c = clampf((FEMUR_CM * FEMUR_CM + d * d - TIBIA_CM * TIBIA_CM) / (2.0f * FEMUR_CM * d),
-	                 -1.0f, 1.0f);		// out of reach: get as close as possible
-	float k = atan2f(z, x) + acosf(c);
-	float tibia = atan2f(z - FEMUR_CM * sinf(k), x - FEMUR_CM * cosf(k));
-	knee  = k / DEG;
-	ankle = knee - 90.0f - tibia / DEG;
-}
-
 /* ---------- construction ---------- */
 
 // Touches no hardware: creating a Motor enables its PWM, so the legs are created in Init()
@@ -99,7 +74,7 @@ void Movement::Stand(void) {
 	WaitUntilReady();
 }
 
-/* ---------- initialization / stand-up (from the walk branch) ---------- */
+/* ---------- initialization / stand-up ---------- */
 
 /**
  * Enable all six legs at once with every joint at the extended INIT_* pose (project 4.1:
@@ -160,16 +135,12 @@ void Movement::rampAllLegs(float knee, float ankle) {
 }
 
 /**
- * Bend from the extended pose and stand up. The body cannot rise straight into the
- * stance, because a foot cannot touch the floor under its knee while the body is
- * still lying down. So:
- *  Phase 1: in the air, raise the knees (lower legs keep their angle), then fold the
- *           lower legs down over the top until the feet are placed out to the side.
- *  Phase 2: push the body STRAIGHT UP: each increment lowers every foot by
- *           LIFT_STEP_CM at the same distance out, so the feet press down without
- *           sliding on the floor. This ends in a wide stance at the final height.
- *  Phase 3: one tripod at a time, lift the legs, fold them into the stance and set
- *           them down. The other tripod holds the body the whole time.
+ * Stand up from the flat init pose, with the robot resting on its belly. Two ramps,
+ * every leg together, in STANDUP_STEP_DEG increments (hips stay at stance throughout):
+ *  1. knees up to STANCE_KNEE. The lower legs still point outward, so the feet stay
+ *     off the floor and nothing carries weight.
+ *  2. ankles fold down to STANCE_ANKLE. The feet swing down onto the floor and push
+ *     the body up into the stance.
  */
 void Movement::Standup(void) {
 	if (!m_initialized) {
@@ -177,43 +148,11 @@ void Movement::Standup(void) {
 		return;
 	}
 
-	cout << "  Placing feet..." << endl;
-	// Phase 1a: raise the knees, keeping the lower legs pointing the same way
-	float knee0  = m_legs[0]->GetfAngle(SpiderLeg::Knee);
-	float ankle0 = m_legs[0]->GetfAngle(SpiderLeg::Ankle);
-	rampAllLegs(PLACE_KNEE, ankle0 + (PLACE_KNEE - knee0));
+	cout << "  Raising knees..." << endl;
+	rampAllLegs(STANCE_KNEE, m_legs[0]->GetfAngle(SpiderLeg::Ankle));
 
-	// Phase 1b: fold the lower legs down to place the feet
-	rampAllLegs(PLACE_KNEE, PLACE_ANKLE);
-
-	cout << "  Pushing body up..." << endl;
-	// Phase 2: lower the feet straight down to the stance height, keeping them in place
-	float placeX, placeZ, stanceX, stanceZ;
-	footPosition(PLACE_KNEE, PLACE_ANKLE, placeX, placeZ);
-	footPosition(STANCE_KNEE, STANCE_ANKLE, stanceX, stanceZ);
-	int increments = (int)ceilf(fabsf(placeZ - stanceZ) / LIFT_STEP_CM);
-	for (int n = 1; n <= increments; n++) {
-		float z = lerpf(placeZ, stanceZ, (float)n / (float)increments);
-		float knee, ankle;
-		legAngles(placeX, z, knee, ankle);
-		for (int i = 0; i < LEG_NUM; i++) {
-			m_legs[i]->MoveJoint(SpiderLeg::Knee,  knee);
-			m_legs[i]->MoveJoint(SpiderLeg::Ankle, ankle);
-		}
-		WaitUntilReady();
-	}
-
-	cout << "  Stepping legs in..." << endl;
-	// Phase 3: step each tripod in from the wide stance to the normal stance
-	const LEG_ID *tripods[2] = { TRIPOD_A, TRIPOD_B };
-	for (int t = 0; t < 2; t++) {
-		for (int k = 0; k < TRIPOD_SIZE; k++) m_legs[tripods[t][k]]->MoveJoint(SpiderLeg::Knee, TUCK_KNEE);
-		WaitUntilReady();
-		for (int k = 0; k < TRIPOD_SIZE; k++) m_legs[tripods[t][k]]->MoveJoint(SpiderLeg::Ankle, STANCE_ANKLE);
-		WaitUntilReady();
-		for (int k = 0; k < TRIPOD_SIZE; k++) m_legs[tripods[t][k]]->MoveJoint(SpiderLeg::Knee, STANCE_KNEE);
-		WaitUntilReady();
-	}
+	cout << "  Folding ankles down..." << endl;
+	rampAllLegs(STANCE_KNEE, STANCE_ANKLE);
 }
 
 SpiderLeg *Movement::GetLeg(LEG_ID leg) {

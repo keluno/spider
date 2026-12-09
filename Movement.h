@@ -89,28 +89,23 @@ const float JOYSTICK_DEADZONE =  0.15f;	// |value| below this is treated as 0
 const float DEG_PER_TURN_STEP = 15.0f;
 const float ROTATE_TOLERANCE  = 5.0f;	// matches rotate_to's 5-degree window
 
-/* ---------- Initialization / stand-up (from the walk branch) ---------- */
+/* ---------- Demo path (lab demonstration) ---------- */
 
-// Init pose: legs extended flat while the body rests on the floor. Ankle 0 points the
+// Square: SQUARE_SIDES x (SQUARE_SIDE_STEPS forward cycles, then Rotate(SQUARE_TURN_DEG)).
+// Turn accuracy depends on DEG_PER_TURN_STEP above; calibrate that first.
+const int   SQUARE_SIDES      = 4;
+const int   SQUARE_SIDE_STEPS = 5;		// forward gait cycles per side
+const float SQUARE_TURN_DEG   = 90.0f;	// + = clockwise, so the square goes to the right
+
+/* ---------- Initialization / stand-up ---------- */
+
+// Init pose: legs extended flat (robot held, then set on its belly). Ankle 0 points the
 // lower leg straight down from the upper leg, so a negative ankle swings it outward.
 // Knee 0 + ankle -80 is nearly straight out, kept 10 degrees short of the servo limit.
 const float INIT_KNEE  = 0.0f;
 const float INIT_ANKLE = -80.0f;
 const useconds_t INIT_SETTLE_US = 1000000;	// time for the legs to reach the flat pose
 
-// Measure on the robot with a ruler, as straight lines (the lower leg is curved):
-//   FEMUR_CM: knee servo shaft to ankle servo shaft
-//   TIBIA_CM: ankle servo shaft to the tip of the foot
-// They let Standup() push the body straight up without the feet sliding on the floor.
-const float FEMUR_CM = 4.5f;
-const float TIBIA_CM = 10.0f;
-
-// Where the feet are placed before they take any weight: knee high, lower leg angled
-// down and out, foot well out to the side
-const float PLACE_KNEE   = 85.0f;
-const float PLACE_ANKLE  = 40.0f;
-const float LIFT_STEP_CM = 0.25f;		// body height change per stand-up increment
-const float TUCK_KNEE    = 70.0f;		// knee while a tripod steps in to the stance
 const float STANDUP_STEP_DEG = 5.0f;	// largest per-joint change per ramp increment
 
 /* ---------- Timing ---------- */
@@ -140,7 +135,7 @@ public:
 
 	// Setup / pose
 	void Init(void);					// create + enable all 18 servos at the flat init pose
-	void Standup(void);					// from the flat pose up to the stance pose
+	void Standup(void);					// flat pose -> knees up -> ankles down to stance
 	void Stand(void);					// all legs to the stance pose
 	void SetSpeed(int speed);			// 0-100, applied to all 18 joints
 	int  GetSpeed(void);
