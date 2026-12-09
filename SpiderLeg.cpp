@@ -13,11 +13,12 @@
 /**
  *  Constructor initializes 3 dynamic motor objects for the Leg
  */
-SpiderLeg::SpiderLeg(MMap* mmio, int Joint0_MotorID,int Joint1_MotorID,int Joint2_MotorID)
+SpiderLeg::SpiderLeg(MMap* mmio, int Joint0_MotorID,int Joint1_MotorID,int Joint2_MotorID,
+                     float hipInit, float kneeInit, float ankleInit)
 {
-	m_szMotor[0] = new Motor(mmio, Joint0_MotorID);
-	m_szMotor[1] = new Motor(mmio, Joint1_MotorID);
-	m_szMotor[2] = new Motor(mmio, Joint2_MotorID);
+	m_szMotor[0] = new Motor(mmio, Joint0_MotorID, hipInit);
+	m_szMotor[1] = new Motor(mmio, Joint1_MotorID, kneeInit);
+	m_szMotor[2] = new Motor(mmio, Joint2_MotorID, ankleInit);
 }
 
 /**
@@ -47,14 +48,6 @@ void SpiderLeg::MoveJoint(JOINT_ID JointID, float fAngle){
 }
 
 /**
- * Start the specified joint's PWM output, commanded to the specified angle
- */
-void SpiderLeg::EnableJoint(JOINT_ID JointID, float fAngle){
-	assert(JointID >= 0 && JointID < JOINT_NUM);
-	m_szMotor[JointID]->Enable(fAngle);
-}
-
-/**
  *  Check if all the joints on the Leg are ready
  */
 bool SpiderLeg::IsReady(void){
@@ -63,6 +56,15 @@ bool SpiderLeg::IsReady(void){
 		if (!m_szMotor[i]->IsReady()) return false;
 	}
 	return true;
+}
+
+/**
+ *  Wait for all 3 joints to finish (each with a timeout, see Motor::WaitReady)
+ */
+void SpiderLeg::WaitReady(void){
+	for (int i = 0; i < JOINT_NUM; i++) {
+		m_szMotor[i]->WaitReady();
+	}
 }
 
 /**

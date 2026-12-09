@@ -13,32 +13,36 @@
 #include <math.h>
 #include <iostream>
 #include <unistd.h>
-#include "SpiderUtils.h"
 using namespace std;
 
 // Local constants; the PWM, speed and angle limits are macros in Motor.h
 static const int        FIRST_LEFT_MOTOR_ID = 9;     // IDs 0-8 are right legs, 9-17 are left legs
 static const uint32_t   READY_BIT_MASK      = 0x1;
 static const useconds_t READY_POLL_US       = 1000;  // 1 ms between Servo Ready checks
+// Longest legal move: full range at the slowest delay = 100000 * 1700 cycles / 50 MHz = 3.4 s
+static const useconds_t READY_TIMEOUT_US    = 5000000;
 static const float      TICKS_PER_DEGREE    = (float)(PWM_MAX - PWM_MIN) / (float)(DEGREE_MAX - DEGREE_MIN);  // 100000/180
 
 /*
-*	Constructor sets up the specified servo but leaves its PWM output OFF,
-*	so creating the object never moves the leg. Call Enable() to start it.
+*	Constructor initializes the specified servo
+*	with defualt values
 */
-Motor::Motor(MMap* mio, int MonotrID)
+Motor::Motor(MMap* mio, int MonotrID, float initAngle)
 {
 	m_nMotorID = MonotrID;		// Motor ID (0-17) specifies rc servo to test
-	motor_angle = 0.0;			// Angle [-90 to 90] degrees. Not valid until Enable()
+	if (initAngle < DEGREE_MIN) initAngle = DEGREE_MIN;
+	if (initAngle > DEGREE_MAX) initAngle = DEGREE_MAX;
+	motor_angle = initAngle;	// Angle [-90 to 90] degrees the servo starts at
 	motor_speed = DELAY_MAX; 	// Actual delay in cycles. Higher delay ==> slow speed
 	mmio = mio;					// Memory map object for register access
-	m_enabled = false;
-
-	// Setup the PWM period and default speed; abort = 1 keeps the output disabled.
-	// The duty cycle is not written until Enable() knows the angle to start at.
-	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ABORT), 1);	// disable PWM signal
+	no_ready_bit = false;
+	
+	// Program period, slowest speed and the starting angle BEFORE enabling the PWM, so the
+	// first position the servo sees is initAngle (not 0 degrees followed by a second move)
 	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_TOTAL_DUR), PWM_PERIOD);
 	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ADJ_SPEED), motor_speed);
+	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_HIGH_DUR), AngleToDuty(motor_angle));
+	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ABORT), 0);	// wake up mode
 }
 
 /**
@@ -63,12 +67,33 @@ void Motor::Reset(void){
 */
 bool Motor::IsReady(void)
 {
-	// A disabled servo is not moving; don't rely on what the status bit reads while off
-	if (!m_enabled) return true;
-
+	if (no_ready_bit) return true;	// stopped reporting; do not hang the program on it
 	// A read at the Servo Adjust Delay offset returns the status; LSB = 1 means done moving
 	int status = mmio->RegisterRead(szPWM_Base[m_nMotorID] + REG_ADJ_STATUS);
 	return (status & READY_BIT_MASK) == READY_BIT_MASK;
+}
+
+/**
+ * Wait until this servo reports ready. If it never does (servo power off, FPGA not
+ * programmed, wiring), print a warning once and stop waiting on it, instead of
+ * hanging the whole program silently.
+ */
+bool Motor::WaitReady(void)
+{
+	useconds_t waited = 0;
+	while (!IsReady()) {
+		if (waited >= READY_TIMEOUT_US) {
+			int status = mmio->RegisterRead(szPWM_Base[m_nMotorID] + REG_ADJ_STATUS);
+			cout << "WARNING: motor " << m_nMotorID << " never reported ready (status register = 0x"
+			     << hex << status << dec << "). Check the 12 V servo power, the motor's cable, and"
+			     << " that the FPGA was programmed at boot. No longer waiting on this motor." << endl;
+			no_ready_bit = true;
+			return false;
+		}
+		usleep(READY_POLL_US);
+		waited += READY_POLL_US;
+	}
+	return true;
 }
 
 /**
@@ -92,7 +117,7 @@ void Motor::SetSpeed(int speed)
 	if (speed > SPEED_MAX) speed = SPEED_MAX;
 
 	// Never change the delay while the servo is moving
-	waitReady();
+	WaitReady();
 
 	// Pre-lab 2: delay = 1700 - 7*speed (speed 0 -> 1700 cycles, speed 100 -> 1000 cycles)
 	motor_speed = DELAY_MAX - ((DELAY_MAX - DELAY_MIN) * speed) / (SPEED_MAX - SPEED_MIN);
@@ -110,68 +135,32 @@ uint32_t Motor::GetSpeed(void)
 }
 
 /**
- *	Move motor to the specified angle (DEGREE_MIN..DEGREE_MAX, clamped),
- *	after the previous move has finished.
- */
-void Motor::Move(float fAngle) {
-	// A servo that was never enabled starts at this angle instead
-	if (!m_enabled) {
-		Enable(fAngle);
-		return;
-	}
-
-	// Never change the duty cycle while the servo is moving
-	waitReady();
-
-	writeAngle(fAngle);
-}
-
-/**
- *	Start the PWM output with the servo commanded to fAngle. The duty cycle is
- *	written while the output is still off, so the first pulse is already fAngle.
- */
-void Motor::Enable(float fAngle) {
-	writeAngle(fAngle);
-	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_ABORT), 0);	// wake up mode
-	m_enabled = true;
-}
-
-bool Motor::IsEnabled(void) {
-	return m_enabled;
-}
-
-/**
- *	Wait until IsReady(), polling every READY_POLL_US.
- *	@return false if MOTOR_READY_TIMEOUT_US passed first (the caller carries on)
- */
-bool Motor::waitReady(void) {
-	uint64_t start = nowMicros();
-	while (!IsReady()) {
-		if (timedOut(start, MOTOR_READY_TIMEOUT_US)) {
-			cout << "Motor " << m_nMotorID << ": ready timeout" << endl;
-			return false;
-		}
-		usleep(READY_POLL_US);
-	}
-	return true;
-}
-
-/**
- *	Write fAngle to the servo.
+ *	Move motor to the specified angle. First...
+ * @param fAngle - a number between DEGREE_MIN and DEGREE_MAX,
  *  Limit the angle to DEGREE_MAX or DEGREE_MIN if out of bounds
  *  If angle = -0.0 then set it to 0.0
  *  If controlling right side motors, set fAngle = -fAngle
  *  Compute PWM duty cycle with your algorithm before writing to register
  */
-void Motor::writeAngle(float fAngle) {
+void Motor::Move(float fAngle) {
 	if (fAngle < DEGREE_MIN) fAngle = DEGREE_MIN;
 	if (fAngle > DEGREE_MAX) fAngle = DEGREE_MAX;
 
 	// -0.0 == 0.0 is true, so this replaces -0.0 with +0.0
 	if (fAngle == 0.0f) fAngle = 0.0f;
 
-	motor_angle = fAngle;
+	// Never change the duty cycle while the servo is moving
+	WaitReady();
 
+	motor_angle = fAngle;
+	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_HIGH_DUR), AngleToDuty(fAngle));
+}
+
+/**
+ *	Convert a caller-side angle to a PWM duty cycle, mirroring right-side servos
+ */
+uint32_t Motor::AngleToDuty(float fAngle)
+{
 	// Right-side servos are mounted mirrored, so negate for the hardware only
 	float hwAngle = fAngle;
 	if (m_nMotorID < FIRST_LEFT_MOTOR_ID) {
@@ -181,7 +170,5 @@ void Motor::writeAngle(float fAngle) {
 
 	// Pre-lab 1: duty = 25000 + (angle + 90) * 100000/180, rounded to the nearest tick
 	float duty = PWM_MIN + (hwAngle - DEGREE_MIN) * TICKS_PER_DEGREE;
-	uint32_t duty_cycle = (uint32_t)roundf(duty);
-
-	mmio->RegisterWrite((szPWM_Base[m_nMotorID] + REG_HIGH_DUR), duty_cycle);
+	return (uint32_t)roundf(duty);
 }

@@ -10,7 +10,7 @@
  *   d   turn right
  *   r   reset to Stand() (no power cycle needed)
  *   q   stand and quit (Ctrl-C also quits cleanly)
- *   Start-up: any key (robot held) = Init, any key again (robot on floor) = Standup
+ *   Start-up: any key (robot held, legs anywhere) = Init, any key (robot on its belly) = Standup
  *
  * Keys pressed while a step is running are discarded, so holding a key down
  * does not queue up steps that keep going after it is released.
@@ -112,25 +112,19 @@ int main() {
 	sigaction(SIGINT, &sa, NULL);
 	keyboardRaw();
 
-	// Servos stay disabled (limp) until the operator is holding the robot
-	cout << "Hold the spider off the ground, then press any key to enable the servos." << endl;
+	// No servo is driven until Init(); a servo that never reports ready prints a warning
+	// Legs may be in any position: Init() sends every joint to the flat pose (a fast,
+	// unloaded jump, since the servos cannot report where they are), so hold the robot
+	cout << "Hold the spider off the ground, then press any key to extend the legs flat." << endl;
 	if (readKey() == KEY_NONE) { shutdown(body, m_map); return 0; }
-	cout << "Init: enabling servos one at a time..." << endl;
-	if (!body->Init()) {
-		cout << "Init failed: a servo never reported ready. Terminating..." << endl;
-		shutdown(body, m_map);
-		return 1;
-	}
+	cout << "Init: enabling all legs..." << endl;
+	body->Init();
 
 	keyboardFlush();
-	cout << "Set the spider down on the floor, then press any key to stand up." << endl;
+	cout << "Set the spider down on its belly, then press any key to stand up." << endl;
 	if (readKey() == KEY_NONE) { shutdown(body, m_map); return 0; }
 	cout << "Standing up..." << endl;
-	if (!body->Standup()) {
-		cout << "Standup failed: a servo never reported ready. Terminating..." << endl;
-		shutdown(body, m_map);
-		return 1;
-	}
+	body->Standup();
 
 	keyboardFlush();
 	cout << "w fwd, s back, a left, d right, r reset to Stand, q quit." << endl;

@@ -89,21 +89,33 @@ const float JOYSTICK_DEADZONE =  0.15f;	// |value| below this is treated as 0
 const float DEG_PER_TURN_STEP = 15.0f;
 const float ROTATE_TOLERANCE  = 5.0f;	// matches rotate_to's 5-degree window
 
-/* ---------- Initialization / stand-up ---------- */
+/* ---------- Initialization / stand-up (from the walk branch) ---------- */
 
-// Init pose: hips already at stance, knee and ankle in the gait's swing (foot lifted)
-// pose, so every angle used here has already been run on the robot by the walk.
-const float INIT_KNEE  = STANCE_KNEE  + LIFT_KNEE;
-const float INIT_ANKLE = STANCE_ANKLE + LIFT_ANKLE;
+// Init pose: legs extended flat while the body rests on the floor. Ankle 0 points the
+// lower leg straight down from the upper leg, so a negative ankle swings it outward.
+// Knee 0 + ankle -80 is nearly straight out, kept 10 degrees short of the servo limit.
+const float INIT_KNEE  = 0.0f;
+const float INIT_ANKLE = -80.0f;
+const useconds_t INIT_SETTLE_US = 1000000;	// time for the legs to reach the flat pose
 
-const unsigned int INIT_ENABLE_GAP_MS = 200;	// pause after enabling each joint
-const int   STANDUP_SPEED    = 30;		// 0-100, slower than MOVE_SPEED_DEFAULT
-const float STANDUP_STEP_DEG = 5.0f;	// largest per-joint change per stand-up increment
+// Measure on the robot with a ruler, as straight lines (the lower leg is curved):
+//   FEMUR_CM: knee servo shaft to ankle servo shaft
+//   TIBIA_CM: ankle servo shaft to the tip of the foot
+// They let Standup() push the body straight up without the feet sliding on the floor.
+const float FEMUR_CM = 4.5f;
+const float TIBIA_CM = 10.0f;
+
+// Where the feet are placed before they take any weight: knee high, lower leg angled
+// down and out, foot well out to the side
+const float PLACE_KNEE   = 85.0f;
+const float PLACE_ANKLE  = 40.0f;
+const float LIFT_STEP_CM = 0.25f;		// body height change per stand-up increment
+const float TUCK_KNEE    = 70.0f;		// knee while a tripod steps in to the stance
+const float STANDUP_STEP_DEG = 5.0f;	// largest per-joint change per ramp increment
 
 /* ---------- Timing ---------- */
 
 const useconds_t MOVE_POLL_US = 1000;	// 1 ms between IsReady checks
-const uint64_t   MOVE_READY_TIMEOUT_US = 5000000;	// 5 s: give up waiting for all joints
 
 /*
 *	Class Movement
@@ -112,25 +124,27 @@ class Movement {
 private:
 	SpiderLeg *m_legs[LEG_NUM];
 	int m_speed;
+	MMap *m_mmio;			// legs are created from it in Init()
 	bool m_initialized;		// true once Init() has enabled every servo
 
 	void moveTripodHips(const LEG_ID group[TRIPOD_SIZE], const float hip[LEG_NUM]);
 	void liftTripod(const LEG_ID group[TRIPOD_SIZE]);
 	void lowerTripod(const LEG_ID group[TRIPOD_SIZE]);
 	void tripodCycle(const float stride[LEG_NUM]);
-	bool rampTo(const float target[LEG_NUM][SpiderLeg::JOINT_NUM]);
+	void rampTo(const float target[LEG_NUM][SpiderLeg::JOINT_NUM]);
+	void rampAllLegs(float knee, float ankle);
 
 public:
 	Movement(MMap *mmio);
 	~Movement();
 
 	// Setup / pose
-	bool Init(void);					// enable all 18 servos, one at a time, at the init pose
-	bool Standup(void);					// ramp from the init pose to the stance pose
+	void Init(void);					// create + enable all 18 servos at the flat init pose
+	void Standup(void);					// from the flat pose up to the stance pose
 	void Stand(void);					// all legs to the stance pose
 	void SetSpeed(int speed);			// 0-100, applied to all 18 joints
 	int  GetSpeed(void);
-	bool WaitUntilReady(void);			// block until every joint is idle; false on timeout
+	void WaitUntilReady(void);			// block until every joint is idle (per-motor timeout)
 	bool IsReady(void);
 
 	// Motion primitives (each is one full tripod cycle, blocking)
