@@ -100,10 +100,11 @@ const float SQUARE_TURN_DEG   = 90.0f;	// + = clockwise, so the square goes to t
 /* ---------- Initialization / stand-up ---------- */
 
 // Init pose: legs extended flat (robot held, then set on its belly). Ankle 0 points the
-// lower leg straight down from the upper leg, so a negative ankle swings it outward.
-// Knee 0 + ankle -80 is nearly straight out, kept 10 degrees short of the servo limit.
+// lower leg straight down from the upper leg; a POSITIVE ankle swings it outward
+// (tested 2026-12-09: -80 folded the ankles inward under the body).
+// Knee 0 + ankle +80 is nearly straight out, kept 10 degrees short of the servo limit.
 const float INIT_KNEE  = 0.0f;
-const float INIT_ANKLE = -80.0f;
+const float INIT_ANKLE = 80.0f;
 const useconds_t INIT_SETTLE_US = 1000000;	// time for the legs to reach the flat pose
 
 const float STANDUP_STEP_DEG = 5.0f;	// largest per-joint change per ramp increment
