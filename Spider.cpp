@@ -27,7 +27,7 @@ static const float HIP_SPREAD   = 20.0f;	// front legs angled back, back legs fo
 static const float HIP_SWING    = 20.0f;	// hip travel each side of neutral
 
 static const int        LEG_SPEED      = 60;		// 0-100
-static const useconds_t LEG_SETTLE_US  = 1000000;	// time for the legs to reach the flat pose
+static const useconds_t LEG_SETTLE_US  = 1000000;	// time for the legs to reach the power-up pose
 static const float      STANDUP_STEP   = 5.0f;		// degrees per stand-up increment
 
 // Project 4.1: the spider rests on its body with its legs extended flat, then bends
@@ -52,6 +52,13 @@ static const float TIBIA_CM = 10.0f;
 static const float PLACE_KNEE  = 85.0f;
 static const float PLACE_ANKLE = 40.0f;
 static const float LIFT_STEP_CM = 0.25f;	// body height change per stand-up increment
+
+// Power-up pose, safe from ANY starting position: knees raised, lower legs pointing out at
+// the same angle as in the flat INIT pose, so every foot ends up above the body and
+// nothing can push against the floor. All servos go there at once, so the body simply
+// settles onto its belly evenly whether it was standing, lying flat or folded up.
+static const float POWERUP_KNEE  = PLACE_KNEE;
+static const float POWERUP_ANKLE = INIT_ANKLE + (PLACE_KNEE - INIT_KNEE);
 static const float TUCK_KNEE    = 70.0f;	// knee while a tripod steps in to the stance (extra clearance)
 
 static const float DEG = 3.14159265f / 180.0f;
@@ -135,11 +142,14 @@ float Spider::HipNeutral(int leg)
 }
 
 /**
- * Project 4.1, step 1: enable all six legs at once with every joint at the extended
- * INIT_* pose. The spider starts resting on its body with its legs already spread, so
- * this move carries almost no load, and moving every leg together keeps the body level.
- * All servos are first prepared at the INIT pose with their outputs off (see the Motor
- * constructor), so no leg jumps to the previous run's standing pose and pushes down.
+ * Project 4.1, step 1, from whatever position the spider is in. The servos cannot report
+ * where they are, so:
+ *  1. All 18 servos are switched on at the same instant, straight to the feet-up
+ *     POWERUP pose (see the Motor constructor: the first pulse each one gets is this
+ *     pose). With every foot above the body, the spider ends up resting evenly on its
+ *     belly, and since every leg moves together nothing can tip it over.
+ *  2. Once every servo is at a known angle, the legs are lowered slowly and in step
+ *     to the flat INIT pose ("extend the legs horizontally").
  */
 void Spider::Init(void)
 {
@@ -147,7 +157,7 @@ void Spider::Init(void)
 	for (int i = 0; i < LEG_NUM; i++) {
 		int hip = i * 3;
 		m_szLeg[i] = new SpiderLeg(m_mmio, hip, hip + 1, hip + 2,
-		                           HipNeutral(i), INIT_KNEE, INIT_ANKLE);
+		                           HipNeutral(i), POWERUP_KNEE, POWERUP_ANKLE);
 		m_hipOffset[i] = 0.0f;
 	}
 	for (int i = 0; i < LEG_NUM; i++) {
@@ -160,6 +170,9 @@ void Spider::Init(void)
 	}
 	usleep(LEG_SETTLE_US);	// servos are open loop: give them time to physically arrive
 	WaitReady();
+
+	cout << "  Extending legs flat..." << endl;
+	RampAllLegs(INIT_KNEE, INIT_ANKLE);
 	cout << "  all legs flat" << endl;
 }
 
