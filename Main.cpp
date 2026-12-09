@@ -1,55 +1,43 @@
 /**
  * @file   Main.cpp
- * @brief  Whole-robot movement test for the Terasic Spider
+ * @brief  Command menu for the Spider robot (input handling from the walk branch)
  *
- * No joystick yet, so the board's switches stand in for it:
- *   SW1 SW0   direction
- *    0   0    forward
- *    0   1    backward
- *    1   0    turn left
- *    1   1    turn right
- *   SW2 = 1  reset mode: KEY0 runs Stand() and takes no step
- *   KEY0 = take one step in the selected direction (or reset, see SW2)
- *   KEY1 = stand and quit
- *
- * Board has only KEY0/KEY1, so reset is a switch-selected mode of KEY0.
- *
- * Every step goes through Movement::Step(x, y), the same call the joystick
- * will use, so swapping in the real joystick only replaces readStandInInput().
+ * Stands, then reads one-letter commands from the terminal:
+ *   f = step forward, b = step backward, l = turn left, r = turn right,
+ *   p = walk a square (forward a few steps, turn left, four times), s = stop.
+ * Several letters on one line run in order, so "fff" takes three steps.
  */
 
 #include <iostream>
 #include "MMap.h"
-#include "LEDControl.h"
 #include "Movement.h"
-#include "SpiderUtils.h"
 
 using namespace std;
 
-static const int KEY_STEP = 0;
-static const int KEY_QUIT = 1;
-static const int SW_DIR_MASK = 0x3;		// SW1..SW0
-static const int SW_RESET = 2;			// SW2 up: KEY0 = Stand (reset)
-static const unsigned int BUTTON_POLL_MS = 10;
+// Square pattern: SQUARE_SIDE_STEPS forward steps, then a 90 degree left turn, per side
+static const int   SQUARE_SIDES      = 4;
+static const int   SQUARE_SIDE_STEPS = 4;
+static const float SQUARE_TURN_DEG   = -90.0f;	// Rotate(): negative = counterclockwise (left)
 
-// Switches -> joystick-style (x, y) in [-1, 1]
-static void readStandInInput(LEDControl *pio, float *x, float *y, const char **name) {
-	switch (pio->ReadAllSwitches() & SW_DIR_MASK) {
-	case 0:  *x =  0.0f; *y =  1.0f; *name = "forward";    break;
-	case 1:  *x =  0.0f; *y = -1.0f; *name = "backward";   break;
-	case 2:  *x = -1.0f; *y =  0.0f; *name = "turn left";  break;
-	default: *x =  1.0f; *y =  0.0f; *name = "turn right"; break;
+static void walkSquare(Movement *body)
+{
+	for (int side = 0; side < SQUARE_SIDES; side++) {
+		cout << "  side " << side + 1 << ": " << SQUARE_SIDE_STEPS << " steps forward" << endl;
+		for (int i = 0; i < SQUARE_SIDE_STEPS; i++) {
+			body->StepForward();
+		}
+		cout << "  turn left" << endl;
+		body->Rotate(SQUARE_TURN_DEG);	// ends in Stand()
 	}
 }
 
-// Block until the key is pressed and released, so one press = one step
-static void waitForPress(LEDControl *pio, int key) {
-	while (!pio->ReadButton(key)) sleepMs(BUTTON_POLL_MS);
-	while (pio->ReadButton(key))  sleepMs(BUTTON_POLL_MS);
-}
+int main()
+{
+	cout << "\nProgram Starting...! (build " << __DATE__ << " " << __TIME__ << ")" << endl;
 
-int main() {
-	cout << "\nProgram Starting...!" << endl;
+	// Nothing has touched the hardware yet; the servos are enabled when Movement is created
+	cout << "Hold the spider, then press Enter to enable the servos and stand." << endl;
+	cin.ignore(10000, '\n');
 
 	MMap *m_map = new MMap();
 	if (!m_map->isMapped()) {
@@ -57,41 +45,28 @@ int main() {
 		delete m_map;
 		return 1;
 	}
-	LEDControl *pio = new LEDControl(m_map);
 	Movement *body = new Movement(m_map);
-
-	cout << "Hold the spider, then press KEY0 to stand." << endl;
-	waitForPress(pio, KEY_STEP);
 	body->Stand();
 
-	cout << "SW1-SW0: 00 fwd, 01 back, 10 left, 11 right.  KEY0 = step, KEY1 = quit." << endl;
-	cout << "SW2 up + KEY0 = reset to Stand (no power cycle needed)." << endl;
-	int steps = 0;
-	while (true) {
-		if (pio->ReadButton(KEY_QUIT)) break;
+	bool done = false;
+	while (!done) {
+		char cmd;
+		cout << "Enter command (f=forward, b=back, l=left, r=right, p=square, s=stop): ";
+		if (!(cin >> cmd)) break;
 
-		if (pio->ReadButton(KEY_STEP)) {
-			while (pio->ReadButton(KEY_STEP)) sleepMs(BUTTON_POLL_MS);	// act on release
-
-			if (pio->Read1Switch(SW_RESET)) {
-				cout << "Reset: Stand" << endl;
-				body->Stand();
-				sleepMs(BUTTON_POLL_MS);
-				continue;
-			}
-
-			float x, y;
-			const char *name;
-			readStandInInput(pio, &x, &y, &name);
-			cout << "Step " << ++steps << ": " << name << endl;
-			body->Step(x, y);
+		switch (cmd) {
+			case 'f': cout << "CMD_FORWARD"  << endl; body->StepForward();  break;
+			case 'b': cout << "CMD_BACKWARD" << endl; body->StepBackward(); break;
+			case 'l': cout << "CMD_LEFT"     << endl; body->TurnLeft();     break;
+			case 'r': cout << "CMD_RIGHT"    << endl; body->TurnRight();    break;
+			case 'p': cout << "CMD_SQUARE"   << endl; walkSquare(body);     break;
+			case 's': cout << "CMD_STOP"     << endl; done = true;          break;
+			default:  cout << "UNKNOWN COMMAND" << endl;                    break;
 		}
-		sleepMs(BUTTON_POLL_MS);
 	}
 
 	body->Stand();
 	delete body;	// disables all 18 PWM outputs
-	delete pio;
 	delete m_map;
 	cout << "Terminating..." << endl;
 	return 0;
