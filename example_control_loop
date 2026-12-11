@@ -1,5 +1,6 @@
 Sensors: two HC-SR04 sonars mounted back to back (sonar 1 faces front, sonar 2 faces back)
-on top of a stepper motor. No joystick, no gyro: every body motion is open-loop.
+on top of a 28BYJ-48 stepper (ULN2003). No joystick, no gyro.
+Wiring and FPGA addresses: SonarHead.h. Implemented in Main.cpp (commands c and a).
 
 While true:
 	while front sonar (stepper at home) not tripped:
@@ -9,25 +10,24 @@ While true:
 
 helper functions needed:
 
-hcsr04 gather function:
-	send trig pulse to both hcsr04s
-	gather echo pulse from both
-	convert to distances (echoToCm)
-	return front, back
+hcsr04 gather function (SonarHead::ReadFront / ReadBack):
+	the FPGA triggers each sonar every 100 ms and puts the range in cm in its PIO
+	read pio_range (0x180) and pio_range_back (0x190)
 
-hcsr04 scanning function (body stays still, only the stepper turns):
+hcsr04 scanning function (SonarHead::Scan; body stays still, only the stepper turns):
 	create size 24 list
 	for (run 0<=i<=11 times):
+		wait 250 ms (a fresh FPGA measurement at this angle)
 		gather front, back
 		save front to position i        (covers 0 .. 165 degrees)
 		save back  to position 12+i     (covers 180 .. 345 degrees)
 		step the stepper 15 degrees clockwise
-	return the stepper to home (180 degrees back)
+	return the stepper to home (165 degrees back)
 	find set of 3 adjacent values with highest average, ties favour the lowest
 	centre index (bestWindowCenter(list, 24, 3))
 	return scanIndexToDegrees(index, 15)    (wrapped to -180 .. 180, positive = clockwise)
 
-turn_to function (no gyro: the sonar scans measure the turn instead):
+turn_to function (turnTo in Main.cpp; no gyro: the sonar scans measure the turn):
 	input degrees, before (the scan that chose the angle; the robot has not moved since)
 	remaining = degrees
 	repeat at most 3 times:

@@ -3,7 +3,8 @@
  * @brief  Small helpers shared across Spider robot modules
  *
  * Header-only (inline), so there is no SpiderUtils.cpp to add to the Makefile.
- * Sections: general math, angles, timing, HC-SR04 ranging, scan analysis.
+ * Sections: general math, angles, timing, scan analysis.
+ * (Sonar ranging is done by the FPGA: see Sonar.h.)
  */
 
 #ifndef SPIDERUTILS_H_
@@ -92,30 +93,6 @@ inline void sleepMs(unsigned int ms) {
 // True once `timeoutUs` has passed since `startUs` (from nowMicros)
 inline bool timedOut(uint64_t startUs, uint64_t timeoutUs) {
 	return (nowMicros() - startUs) >= timeoutUs;
-}
-
-/* ======================= HC-SR04 ranging ======================= */
-
-const float SPEED_OF_SOUND_CM_PER_US = 0.0343f;	// 343 m/s at ~20 C
-const float HCSR04_MIN_CM            = 2.0f;	// datasheet range
-const float HCSR04_MAX_CM            = 400.0f;
-const unsigned int HCSR04_TRIG_US    = 10;		// trigger pulse width
-const uint64_t HCSR04_ECHO_TIMEOUT_US = 25000;	// > round trip at max range (~23.3 ms)
-const float HCSR04_NO_ECHO           = -1.0f;	// returned when out of range / timed out
-
-// Echo high time (us) -> distance (cm). Sound goes out and back, so halve it.
-inline float echoToCm(uint64_t echoUs) {
-	float cm = (float)echoUs * SPEED_OF_SOUND_CM_PER_US / 2.0f;
-	if (cm < HCSR04_MIN_CM || cm > HCSR04_MAX_CM) return HCSR04_NO_ECHO;
-	return cm;
-}
-
-// Exponential moving average for noisy readings; alpha in (0, 1], higher = less smoothing.
-// Skips invalid samples so one dropped echo doesn't drag the average to -1.
-inline float smoothReading(float previous, float sample, float alpha) {
-	if (sample < 0.0f) return previous;
-	if (previous < 0.0f) return sample;
-	return lerpf(previous, sample, alpha);
 }
 
 /* ======================= Scan analysis ======================= */
