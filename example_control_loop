@@ -1,41 +1,33 @@
-while true:
-	while forward-facing hcsr04 not tripped:
-        run motion algorithm:
-            save joystick x
-            save joystick y
-            run one-step motion algorithm based on x and y
-	run scanning function:
-		create size 24 list
-		for (run 0<=i<=11 times):
-			save hcsr04 output 1 to position 0+i
-			save hcsr04 output 2 to position 13+i
-			rotate 15 degrees
-		find set of 3 adjacent values with highest average, sorted by center index (favored lowest)
-		run rotate function:
-            rotate to index * 15 degrees
-		
-		
+Sensors: two HC-SR04 sonars mounted back to back (sonar 1 faces front, sonar 2 faces back)
+on top of a stepper motor. No joystick, no gyro: every body motion is open-loop.
+
+While true:
+	while front sonar (stepper at home) not tripped:
+		step forward (Movement::StepForward)
+	run scanning function
+	rotate body by the chosen angle (Movement::Rotate, open-loop)
+
 helper functions needed:
 
 hcsr04 gather function:
-    send trig pulse to both hcsr04s
-    gather echo pulse from both
-    convert to distances
-    return forward, reverse
+	send trig pulse to both hcsr04s
+	gather echo pulse from both
+	convert to distances (echoToCm)
+	return front, back
 
-hcsr04 scanning function:
-    create size 24 list
-		for (run 0<=i<=11 times):
-			save hcsr04 output 1 to position 0+i
-			save hcsr04 output 2 to position 13+i
-			rotate 15 degrees
-		find set of 3 adjacent values with highest average, sorted by center index (favored lowest)
-		run rotate function:
-            rotate to index * 15 degrees
+hcsr04 scanning function (body stays still, only the stepper turns):
+	create size 24 list
+	for (run 0<=i<=11 times):
+		gather front, back
+		save front to position i        (covers 0 .. 165 degrees)
+		save back  to position 12+i     (covers 180 .. 345 degrees)
+		step the stepper 15 degrees clockwise
+	return the stepper to home (180 degrees back)
+	find set of 3 adjacent values with highest average, ties favour the lowest
+	centre index (bestWindowCenter(list, 24, 3))
+	return scanIndexToDegrees(index, 15)    (wrapped to -180 .. 180, positive = clockwise)
 
-rotate_to function:
-    input degrees
-    gather initial heading
-    target = initial + degrees
-    while absolute_val(heading-target) > 5 degrees:
-        rotate min possible amount toward target
+rotate function (no gyro, so no heading feedback):
+	Movement::Rotate(degrees): full turn cycles of DEG_PER_TURN_STEP, then one partial
+	cycle for the leftover if it is more than ROTATE_TOLERANCE. Accuracy depends on
+	calibrating DEG_PER_TURN_STEP on the floor.

@@ -3,7 +3,7 @@
  * @brief  Small helpers shared across Spider robot modules
  *
  * Header-only (inline), so there is no SpiderUtils.cpp to add to the Makefile.
- * Sections: general math, angles/heading, timing, HC-SR04 ranging, scan analysis.
+ * Sections: general math, angles, timing, HC-SR04 ranging, scan analysis.
  */
 
 #ifndef SPIDERUTILS_H_
@@ -29,11 +29,6 @@ inline int clampi(int v, int lo, int hi) {
 	return v;
 }
 
-// Treat |v| < deadzone as 0 (e.g. joystick drift around centre)
-inline float applyDeadzone(float v, float deadzone) {
-	return (fabsf(v) < deadzone) ? 0.0f : v;
-}
-
 // -1, 0 or +1
 inline float signf(float v) {
 	return (v > 0.0f) ? 1.0f : (v < 0.0f) ? -1.0f : 0.0f;
@@ -44,7 +39,7 @@ inline float lerpf(float a, float b, float t) {
 	return a + (b - a) * t;
 }
 
-// Re-scale v from [inLo, inHi] to [outLo, outHi] (e.g. raw ADC joystick -> [-1, 1]).
+// Re-scale v from [inLo, inHi] to [outLo, outHi].
 // Not clamped; wrap in clampf if the input can overshoot.
 inline float mapRange(float v, float inLo, float inHi, float outLo, float outHi) {
 	if (inHi == inLo) return outLo;		// avoid divide by zero
@@ -58,7 +53,7 @@ inline float approachf(float current, float target, float maxStep) {
 	return current + signf(d) * maxStep;
 }
 
-/* ======================= Angles / heading ======================= */
+/* ======================= Angles ======================= */
 
 const float PI_F = 3.14159265358979f;
 
@@ -75,12 +70,6 @@ inline float wrap360(float deg) {
 inline float wrap180(float deg) {
 	float a = wrap360(deg);
 	return (a > 180.0f) ? a - 360.0f : a;
-}
-
-// Shortest signed turn from `from` to `to`, in (-180, 180]. Positive = clockwise.
-// Use for rotate_to: while (fabsf(headingError(heading, target)) > ROTATE_TOLERANCE) ...
-inline float headingError(float from, float to) {
-	return wrap180(to - from);
 }
 
 /* ======================= Timing ======================= */

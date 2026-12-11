@@ -120,20 +120,20 @@ void Movement::tripodCycle(const float stride[LEG_NUM]) {
 
 /* ---------- motion primitives ---------- */
 
-void Movement::Step(float x, float y) {
-	x = applyDeadzone(clampf(x, JOYSTICK_MIN, JOYSTICK_MAX), JOYSTICK_DEADZONE);
-	y = applyDeadzone(clampf(y, JOYSTICK_MIN, JOYSTICK_MAX), JOYSTICK_DEADZONE);
+void Movement::Step(float turn, float forward) {
+	turn    = clampf(turn,    STEER_MIN, STEER_MAX);
+	forward = clampf(forward, STEER_MIN, STEER_MAX);
 
-	if (x == 0.0f && y == 0.0f) {
+	if (turn == 0.0f && forward == 0.0f) {
 		Stand();
 		return;
 	}
 
-	// Differential drive: turning right (x > 0) lengthens left strides, shortens right ones
+	// Differential drive: turning right (turn > 0) lengthens left strides, shortens right ones
 	float stride[LEG_NUM];
 	for (int i = 0; i < LEG_NUM; i++) {
-		float turn = isLeftLeg(i) ? x : -x;
-		stride[i] = strideScale(i) * clampf(y * HIP_STRIDE_MAX + turn * TURN_STRIDE_MAX,
+		float sideTurn = isLeftLeg(i) ? turn : -turn;
+		stride[i] = strideScale(i) * clampf(forward * HIP_STRIDE_MAX + sideTurn * TURN_STRIDE_MAX,
 		                                    -HIP_STRIDE_MAX, HIP_STRIDE_MAX);
 	}
 	tripodCycle(stride);
@@ -158,7 +158,7 @@ float Movement::Rotate(float degrees) {
 
 	// One scaled partial cycle for the leftover, if it is outside the tolerance
 	if (remaining > ROTATE_TOLERANCE) {
-		// scale > ROTATE_TOLERANCE / DEG_PER_TURN_STEP, which must stay above JOYSTICK_DEADZONE
+		// Partial cycle: shrink the turn stride to cover just the leftover angle
 		float scale = remaining / DEG_PER_TURN_STEP;
 		Step(dir * scale, 0.0f);
 		done += remaining;

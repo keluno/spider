@@ -4,7 +4,7 @@
  *
  * Owns all six SpiderLeg objects and drives them with a tripod gait.
  * Provides the motion primitives the control loop needs:
- *   - Step(x, y): one gait cycle steered by joystick x/y
+ *   - Step(turn, forward): one gait cycle steered by turn/forward in [-1, 1]
  *   - StepForward / StepBackward / TurnLeft / TurnRight
  *   - Rotate(degrees): open-loop turn in place
  *
@@ -63,8 +63,8 @@ const float LIFT_ANKLE = 20.0f;
 
 // Maximum hip offset either side of stanceHip(leg). A leg swings from -stride to
 // +stride, so the hip sweeps 2x this value every phase after the first.
-const float HIP_STRIDE_MAX = 12.5f;	// straight-line stride (joystick y = +/-1): 25 deg sweep
-const float TURN_STRIDE_MAX = 20.0f;	// differential stride for turning (joystick x = +/-1)
+const float HIP_STRIDE_MAX = 12.5f;	// straight-line stride (forward = +/-1): 25 deg sweep
+const float TURN_STRIDE_MAX = 20.0f;	// differential stride for turning (turn = +/-1)
 
 // Per-position stride multiplier. Middle legs sit perpendicular to the body, where a
 // degree of hip turn moves the foot furthest fore/aft, so they get a shorter stride.
@@ -76,18 +76,18 @@ inline float strideScale(int leg) {
 	return scale[leg % 3];	// leg % 3: 0 front, 1 middle, 2 back
 }
 
-/* ---------- Joystick input ---------- */
+/* ---------- Steering input ---------- */
 
-const float JOYSTICK_MIN      = -1.0f;	// Step() expects x, y normalised to [-1, 1]
-const float JOYSTICK_MAX      =  1.0f;
-const float JOYSTICK_DEADZONE =  0.15f;	// |value| below this is treated as 0
+const float STEER_MIN = -1.0f;	// Step() clamps turn and forward to [-1, 1]
+const float STEER_MAX =  1.0f;
 
 /* ---------- Rotation ---------- */
 
 // Body heading change from one full TurnLeft/TurnRight cycle at TURN_STRIDE_MAX.
-// PLACEHOLDER: measure on the robot (turn N cycles, measure heading, divide).
+// There is no gyro, so turning is open-loop: Rotate() counts cycles of this size.
+// PLACEHOLDER: measure on the robot (turn N cycles, measure the angle, divide).
 const float DEG_PER_TURN_STEP = 15.0f;
-const float ROTATE_TOLERANCE  = 5.0f;	// matches rotate_to's 5-degree window
+const float ROTATE_TOLERANCE  = 5.0f;	// leftover below this is not worth a partial cycle
 
 /* ---------- Timing ---------- */
 
@@ -118,7 +118,7 @@ public:
 	bool IsReady(void);
 
 	// Motion primitives (each is one full tripod cycle, blocking)
-	void Step(float x, float y);		// joystick: y = forward/back, x = turn right/left
+	void Step(float turn, float forward);	// forward > 0 = ahead, turn > 0 = right
 	void StepForward(void);
 	void StepBackward(void);
 	void TurnLeft(void);
