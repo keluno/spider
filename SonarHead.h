@@ -8,9 +8,9 @@
  *   Front sonar        trigger  D0       1     sonar circuit #1 (lab handout)
  *                      echo     D2       3       range -> pio_range      0x180
  *   Back sonar         trigger  D4       5     sonar circuit #2 (copy of #1)
- *                      echo     D6       7       range -> pio_range_back 0x190
+ *                      echo     D6       7       range -> pio_range_back 0x1A0
  *   Both sonars        Vcc               29    +3.3 V
- *   ULN2003 board      IN1      D1       2     pio_stepper bit 0         0x1A0
+ *   ULN2003 board      IN1      D1       2     pio_stepper bit 0         0x1C0
  *                      IN2      D3       4     pio_stepper bit 1   (4-bit output PIO)
  *                      IN3      D5       6     pio_stepper bit 2
  *                      IN4      D7       8     pio_stepper bit 3

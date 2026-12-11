@@ -15,7 +15,7 @@
 /* ---------- FPGA PIO addresses (Platform Designer, offsets from the LW bridge) ---------- */
 
 const unsigned int SONAR_FRONT_PIO_BASE = 0x180;	// pio_range (lab handout)
-const unsigned int SONAR_BACK_PIO_BASE  = 0x190;	// pio_range_back: second copy, next free 16-byte slot
+const unsigned int SONAR_BACK_PIO_BASE  = 0x1A0;	// pio_range_back (Platform Designer, owner-confirmed)
 
 /* ---------- Range limits ---------- */
 

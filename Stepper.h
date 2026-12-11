@@ -14,7 +14,7 @@
 #include <unistd.h>
 #include "MMap.h"
 
-const unsigned int STEPPER_PIO_BASE = 0x1A0;	// pio_stepper: 4-bit output, after pio_range_back
+const unsigned int STEPPER_PIO_BASE = 0x1C0;	// pio_stepper: 4-bit output (Platform Designer, owner-confirmed)
 
 // 28BYJ-48: 64 half-steps per motor turn x ~63.68:1 gearbox = ~4076 per output turn.
 // 4096 (the 64:1 figure on most datasheets) is off by 0.5%: ~0.1 deg per 15 deg slot.
