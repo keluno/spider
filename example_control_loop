@@ -4,8 +4,8 @@ on top of a stepper motor. No joystick, no gyro: every body motion is open-loop.
 While true:
 	while front sonar (stepper at home) not tripped:
 		step forward (Movement::StepForward)
-	run scanning function
-	rotate body by the chosen angle (Movement::Rotate, open-loop)
+	scan = run scanning function
+	turn_to(chosen angle, scan)
 
 helper functions needed:
 
@@ -27,7 +27,18 @@ hcsr04 scanning function (body stays still, only the stepper turns):
 	centre index (bestWindowCenter(list, 24, 3))
 	return scanIndexToDegrees(index, 15)    (wrapped to -180 .. 180, positive = clockwise)
 
-rotate function (no gyro, so no heading feedback):
-	Movement::Rotate(degrees): full turn cycles of DEG_PER_TURN_STEP, then one partial
-	cycle for the leftover if it is more than ROTATE_TOLERANCE. Accuracy depends on
-	calibrating DEG_PER_TURN_STEP on the floor.
+turn_to function (no gyro: the sonar scans measure the turn instead):
+	input degrees, before (the scan that chose the angle; the robot has not moved since)
+	remaining = degrees
+	repeat at most 3 times:
+		Movement::Rotate(remaining)                 (open-loop guess)
+		after = run scanning function
+		k = scanShift(before, after, 24, &err)
+		if err < 0: stop                             (too few echoes to match: trust open-loop)
+		turned = scanIndexToDegrees(k, 15)
+		remaining = wrap180(remaining - turned)
+		print commanded vs turned                   (log this to calibrate DEG_PER_TURN_STEP)
+		if |remaining| < 15: stop                    (within one scan slot)
+		before = after
+	Accuracy is one scan slot (15 degrees). Movement::Rotate does whole turn cycles of
+	DEG_PER_TURN_STEP plus one partial cycle for any leftover above ROTATE_TOLERANCE.

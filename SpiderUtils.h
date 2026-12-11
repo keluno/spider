@@ -143,6 +143,39 @@ inline int bestWindowCenter(const float *vals, int n, int window) {
 	return bestCenter;
 }
 
+// Closed-loop turn check without a gyro: how many slots did the body turn between
+// two scans taken from the same spot? A clockwise body turn of k slots shows up as
+// after[i] == before[i + k]. Returns k in (-n/2, n/2], positive = clockwise.
+// Compares only slots valid in both scans (mean absolute difference, cm); ties keep
+// the smallest |k|. *meanErrCm (optional) gets the best match's error, or -1 if no
+// shift had at least n/2 valid pairs (scan too empty to trust: fall back to open-loop).
+inline int scanShift(const float *before, const float *after, int n, float *meanErrCm) {
+	int bestK = 0;
+	float bestErr = -1.0f;
+	for (int step = 0; step < n; step++) {
+		// try 0, +1, -1, +2, -2, ... so ties keep the smallest turn
+		int k = (step % 2) ? (step + 1) / 2 : -(step / 2);
+		if (k <= -(n + 1) / 2 || k > n / 2) continue;
+		float sum = 0.0f;
+		int pairs = 0;
+		for (int i = 0; i < n; i++) {
+			float a = after[i];
+			float b = before[((i + k) % n + n) % n];
+			if (a < 0.0f || b < 0.0f) continue;
+			sum += fabsf(a - b);
+			pairs++;
+		}
+		if (pairs < n / 2) continue;
+		float err = sum / (float)pairs;
+		if (bestErr < 0.0f || err < bestErr) {
+			bestErr = err;
+			bestK = k;
+		}
+	}
+	if (meanErrCm) *meanErrCm = bestErr;
+	return bestK;
+}
+
 // Scan slot index -> heading offset in degrees, wrapped to (-180, 180]
 inline float scanIndexToDegrees(int index, float degreesPerSlot) {
 	return wrap180((float)index * degreesPerSlot);
