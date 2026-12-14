@@ -15,7 +15,8 @@ server: server.o
 client: client.o
 	$(CC) $(LDFLAGS) $^ -o $@
 
-$(TARGET): Main.o MMap.o LEDControl.o Motor.o SpiderLeg.o Movement.o Sonar.o Stepper.o SonarHead.o
+# Stepper.o SonarHead.o left out: scan head disabled
+$(TARGET): Main.o MMap.o LEDControl.o Motor.o SpiderLeg.o Movement.o Sonar.o
 	$(CC) $(LDFLAGS)  $^ -o $@ 
 
 %.o : %.cpp
