@@ -1,1 +1,13 @@
 tasks/
+# Quartus build output and generated files
+fpga/**/db/
+fpga/**/incremental_db/
+fpga/**/output_files/
+fpga/**/greybox_tmp/
+fpga/**/hps_isw_handoff/
+fpga/spider_fpga/soc_system/
+fpga/**/*.sopcinfo
+fpga/**/*.sof
+fpga/**/*.rbf
+fpga/**/*.qws
+fpga/**/*.bak
