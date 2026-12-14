@@ -15,6 +15,10 @@ server: server.o
 client: client.o
 	$(CC) $(LDFLAGS) $^ -o $@
 
+# Demo part 4: standalone sonar range test (memory-mapped PIO reads only)
+rangetest: RangeTest.o
+	$(CC) $(LDFLAGS) $^ -o $@
+
 $(TARGET): Main.o MMap.o LEDControl.o Motor.o SpiderLeg.o Movement.o Sonar.o Stepper.o SonarHead.o
 	$(CC) $(LDFLAGS)  $^ -o $@ 
 
@@ -27,4 +31,4 @@ $(TARGET): Main.o MMap.o LEDControl.o Motor.o SpiderLeg.o Movement.o Sonar.o Ste
 
 .PHONY: clean
 clean:
-	rm -f $(TARGET) *.a *.o *.d *~
+	rm -f $(TARGET) rangetest *.a *.o *.d *~

@@ -6,6 +6,8 @@
  *   f = step forward, b = step backward, l = turn left, r = turn right,
  *   p = walk a square (forward a few steps, turn left, four times),
  *   c = sonar scan (print all 24 ranges), a = avoid (scan, turn toward open space),
+ *   w = wander: walk forward on its own; on an obstacle inside OBSTACLE_CM stop,
+ *       back up, scan, turn toward open space and keep going (KEY0 ends it),
  *   s = stop.
  * Several letters on one line run in order, so "fff" takes three steps.
  * Both ranges print before every prompt; forward steps are refused when the front
@@ -31,6 +33,16 @@ static const int   TURN_MAX_TRIES = 3;
 static const int   SQUARE_SIDES      = 4;
 static const int   SQUARE_SIDE_STEPS = 4;
 static const float SQUARE_TURN_DEG   = -90.0f;	// Rotate(): negative = counterclockwise (left)
+
+// Wander mode (handout example 2)
+static const int   WANDER_MAX_STEPS   = 100;	// safety stop if KEY0 is never pressed
+static const int   WANDER_BACKUP_STEPS = 2;		// steps backward after seeing an obstacle
+static const float WANDER_BLOCKED_DEG = 45.0f;	// never pick a new heading within this of the blocked front
+
+// KEY0 edge-capture register of button_pio (Altera PIO register 3). A press during a
+// step is remembered here, so the button does not have to be held until the step ends.
+static const unsigned int KEY_EDGE_OFST = BUTTON_PIO_BASE + 3 * 4;
+static const int          KEY0_MASK     = 0x1;
 
 static void printRange(const char *name, float cm)
 {
@@ -103,6 +115,77 @@ static void avoid(Movement *body, SonarHead *head)
 	turnTo(body, head, deg, ranges);
 }
 
+// Clear any KEY0 press captured before now
+static void clearKey0(MMap *mmio)
+{
+	mmio->RegisterWrite(KEY_EDGE_OFST, KEY0_MASK);
+}
+
+// True if KEY0 was pressed since the last clearKey0()
+static bool key0Pressed(MMap *mmio)
+{
+	return (mmio->RegisterRead(KEY_EDGE_OFST) & KEY0_MASK) != 0;
+}
+
+// Back up, but not into something the back sonar can see
+static void backUp(Movement *body, SonarHead *head)
+{
+	for (int i = 0; i < WANDER_BACKUP_STEPS; i++) {
+		float back = head->ReadBack();
+		if (back >= 0.0f && back < OBSTACLE_CM) {
+			cout << "  back sonar: " << (int)back << " cm behind, not backing up further" << endl;
+			return;
+		}
+		cout << "  backing up" << endl;
+		body->StepBackward();
+	}
+}
+
+// Scan and turn toward the most open direction that is not the blocked front
+static void turnAwayFromObstacle(Movement *body, SonarHead *head)
+{
+	float ranges[SCAN_SLOTS];
+	head->Scan(ranges);
+
+	// Hide the slots around the front so the pick is a real change of heading
+	float candidates[SCAN_SLOTS];
+	for (int i = 0; i < SCAN_SLOTS; i++) {
+		float deg = scanIndexToDegrees(i, SCAN_SLOT_DEG);
+		candidates[i] = (fabsf(deg) <= WANDER_BLOCKED_DEG) ? 0.0f : ranges[i];
+	}
+	int best = bestWindowCenter(candidates, SCAN_SLOTS, SCAN_WINDOW);
+	float deg = scanIndexToDegrees(best, SCAN_SLOT_DEG);
+	if (fabsf(deg) <= WANDER_BLOCKED_DEG) deg = 180.0f;	// no echoes anywhere: tie fell on the front, turn around
+	cout << "  turning toward " << (int)deg << " deg (most open)" << endl;
+	turnTo(body, head, deg, ranges);
+}
+
+// Handout example 2: walk forward continuously; on an obstacle closer than
+// OBSTACLE_CM stop, back up, turn and continue. Ends on KEY0 or WANDER_MAX_STEPS.
+static void wander(MMap *mmio, Movement *body, SonarHead *head)
+{
+	cout << "  wandering: press KEY0 to stop" << endl;
+	clearKey0(mmio);
+	for (int step = 0; step < WANDER_MAX_STEPS; step++) {
+		if (key0Pressed(mmio)) {
+			cout << "  KEY0 pressed" << endl;
+			break;
+		}
+		float front = head->ReadFront();
+		if (front >= 0.0f && front < OBSTACLE_CM) {
+			cout << "  obstacle " << (int)front << " cm ahead: stop" << endl;
+			body->Stand();
+			backUp(body, head);
+			turnAwayFromObstacle(body, head);
+			continue;
+		}
+		body->StepForward();
+	}
+	clearKey0(mmio);
+	body->Stand();
+	cout << "  wander finished" << endl;
+}
+
 static void walkSquare(Movement *body, SonarHead *head)
 {
 	for (int side = 0; side < SQUARE_SIDES; side++) {
@@ -144,7 +227,7 @@ int main()
 		printRange("front", head->ReadFront());
 		printRange("   back", head->ReadBack());
 		cout << endl;
-		cout << "Enter command (f=forward, b=back, l=left, r=right, p=square, c=scan, a=avoid, s=stop): ";
+		cout << "Enter command (f=forward, b=back, l=left, r=right, p=square, c=scan, a=avoid, w=wander, s=stop): ";
 		if (!(cin >> cmd)) break;
 
 		switch (cmd) {
@@ -161,6 +244,7 @@ int main()
 				break;
 			}
 			case 'a': cout << "CMD_AVOID"    << endl; avoid(body, head);    break;
+			case 'w': cout << "CMD_WANDER"   << endl; wander(m_map, body, head); break;
 			case 's': cout << "CMD_STOP"     << endl; done = true;          break;
 			default:  cout << "UNKNOWN COMMAND" << endl;                    break;
 		}
