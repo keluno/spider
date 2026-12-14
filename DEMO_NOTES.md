@@ -7,7 +7,7 @@ this branch.
 | Part | Board | What runs |
 |---|---|---|
 | 2 Sensor signal | breadboard + scope | HC-SR04 driven by the FPGA trigger |
-| 3 FPGA sensor circuit | DE1-SoC | Lab 3 `sonar` project, range on HEX0–2 |
+| 3 FPGA sensor circuit | DE1-SoC | Lab 3 `sonar` project (`fpga/sonar_de1/`), range on HEX0–2 |
 | 4 Memory mapping + C++ | DE1-SoC or DE10 | `RangeTest.cpp` (`make rangetest`) |
 | 5 Integration | DE10 (spider) | `spider` program, commands `f b l r` / `w` / `a` / `c` |
 
@@ -134,7 +134,7 @@ the spider. Wiring (also in `SonarHead.h`):
 | ULN2003 + | | | 11 | 5 V (motor supply) |
 | GND | | | 12 | |
 
-**Top-file additions** (`DE10_NANO_SPIDER.v`). Next to the existing `wire [31:0] pio_range;`:
+**Top-file additions** (already applied in `fpga/spider_fpga/DE10_NANO_SPIDER.v`; the Platform Designer steps are in `fpga/README.md`). Next to the existing `wire [31:0] pio_range;`:
 
 ```verilog
 wire [31:0] pio_range_back;

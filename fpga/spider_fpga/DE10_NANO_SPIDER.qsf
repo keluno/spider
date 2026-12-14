@@ -475,6 +475,12 @@ set_global_assignment -name PARTITION_FITTER_PRESERVATION_LEVEL PLACEMENT_AND_RO
 set_global_assignment -name PARTITION_COLOR 16764057 -section_id Top
 set_global_assignment -name QIP_FILE soc_system/synthesis/soc_system.qip
 set_global_assignment -name VERILOG_FILE DE10_NANO_SPIDER.v
+set_global_assignment -name VERILOG_FILE sonar.v
+set_global_assignment -name QIP_FILE trig_counter.qip
+set_global_assignment -name QIP_FILE trig_compare.qip
+set_global_assignment -name QIP_FILE echo_counter.qip
+set_global_assignment -name QIP_FILE conversion.qip
+set_global_assignment -name QIP_FILE time_cm.qip
 set_global_assignment -name VERILOG_FILE ip/spider/TERAISC_PWM_EX.v
 set_global_assignment -name VERILOG_FILE ip/spider/PWM_Delay.v
 set_global_assignment -name VERILOG_FILE ip/Spilder_Camera_IP/SEG7_LUT_8.v

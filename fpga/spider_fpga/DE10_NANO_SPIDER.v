@@ -148,7 +148,9 @@ assign  GPIO_1[21] = pwm[15];
 assign  GPIO_1[22] = pwm[16];
 assign  GPIO_1[23] = pwm[17];
 
-wire [31:0] pio_range;
+wire [31:0] pio_range;       // front sonar range (cm) -> pio_range      0x180 (Input PIO)
+wire [31:0] pio_range_back;  // back sonar range (cm)  -> pio_range_back 0x1A0 (Input PIO)
+wire [3:0]  pio_stepper;     // ULN2003 IN1-IN4        <- pio_stepper    0x1C0 (Output PIO)
 
 
 //=======================================================
@@ -237,6 +239,8 @@ soc_system u0 (
     .dipsw_pio_external_connection_export  ( SW                  ), //  dipsw_pio_external_connection.export
     .button_pio_external_connection_export ( KEY                 ), // button_pio_external_connection.export
     .pio_range_external_connection_export  (pio_range),
+    .pio_range_back_external_connection_export (pio_range_back),
+    .pio_stepper_external_connection_export    (pio_stepper),
     .hps_0_h2f_reset_reset_n               ( 1'b1                ), //                hps_0_h2f_reset.reset_n
     
     .pwm0_conduit_end_export               ( pwm[0]              ), //               pwm0_conduit_end.writeresponsevalid_n
@@ -274,6 +278,20 @@ sonar range(
 	.echo(GPIO_0[2]),
 	.range(pio_range)
 );
+
+// Back sonar: second copy of the same circuit, GPIO_0 D4 (pin 5) / D6 (pin 7)
+sonar range_back(
+	.clk_50mhz(FPGA_CLK1_50),
+	.trigger(GPIO_0[4]),
+	.echo(GPIO_0[6]),
+	.range(pio_range_back)
+);
+
+// 28BYJ-48 stepper through the ULN2003 board: GPIO_0 D1/D3/D5/D7 (pins 2/4/6/8)
+assign GPIO_0[1] = pio_stepper[0];   // IN1
+assign GPIO_0[3] = pio_stepper[1];   // IN2
+assign GPIO_0[5] = pio_stepper[2];   // IN3
+assign GPIO_0[7] = pio_stepper[3];   // IN4
 
 endmodule
 
