@@ -1,0 +1,19 @@
+tasks/
+
+# macOS
+.DS_Store
+._*
+
+# Build output
+*.o
+*.d
+*.a
+spider
+server
+client
+
+# Editors
+.vscode/
+.idea/
+*~
+*.swp
